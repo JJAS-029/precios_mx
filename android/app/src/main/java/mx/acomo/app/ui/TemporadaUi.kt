@@ -91,7 +91,7 @@ fun TarjetaTemporada(indice: List<Double?>, aniosDeHistoria: String) {
         }
         BarrasMeses(indice, mes, Modifier.padding(top = 12.dp))
         Text(
-            "Toca una barra para ver el mes. Hacia abajo: meses en que suele estar más barato. " +
+            "Toca una barra o usa las flechas para ver cada mes. Hacia abajo: meses en que suele estar más barato. " +
                 "Con $aniosDeHistoria de precios del SNIIM.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -106,8 +106,8 @@ private fun textoMes(i: Int, v: Double?): String {
     val d = ((v - 1) * 100).roundToInt()
     return when {
         d == 0 -> "${MESES_LARGOS[i]}: precio normal"
-        d < 0 -> "${MESES_LARGOS[i]}: ${abs(d)} % más barato"
-        else -> "${MESES_LARGOS[i]}: $d % más caro"
+        d < 0 -> "${MESES_LARGOS[i]}: ${abs(d)}% más barato"
+        else -> "${MESES_LARGOS[i]}: $d% más caro"
     }
 }
 
@@ -231,7 +231,7 @@ fun SeccionTemporada(productos: List<Pair<Producto, Double>>, onAbrir: (String) 
                             justo,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Black,
-                            modifier = Modifier.clearAndSetSemantics { contentDescription = hablado(justo) },
+                            modifier = Modifier.leerComo(hablado(justo)),
                         )
                     }
                     Text(

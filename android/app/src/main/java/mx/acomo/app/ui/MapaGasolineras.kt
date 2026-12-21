@@ -188,8 +188,9 @@ fun MapaGasolineras(
                         ),
                         PropertyFactory.circleStrokeColor(
                             Expression.switchCase(
-                                Expression.get("fav"), Expression.color(dorado(oscuro)),
+                                // La elegida primero: si también es favorita, se nota que está seleccionada.
                                 Expression.get("sel"), Expression.color(android.graphics.Color.parseColor(colorTexto)),
+                                Expression.get("fav"), Expression.color(dorado(oscuro)),
                                 Expression.color(android.graphics.Color.parseColor(colorBorde)),
                             ),
                         ),
@@ -344,7 +345,7 @@ fun LeyendaGasolineras(modifier: Modifier = Modifier) {
         }
         Text("Más cara", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.size(12.dp).border(2.dp, Color(dorado(oscuro)), CircleShape))
+        Box(Modifier.size(16.dp).border(3.dp, Color(dorado(oscuro)), CircleShape))
         Text("Favorita", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

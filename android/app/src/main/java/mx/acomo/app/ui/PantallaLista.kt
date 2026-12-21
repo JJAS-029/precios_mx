@@ -147,7 +147,9 @@ fun PantallaLista(
     LaunchedEffect(estado.cargando) {
         if (!estado.cargando && pidioActualizar) {
             pidioActualizar = false
+            // Con error, también abajo: el recuadro de arriba no se ve si la lista está desplazada.
             if (estado.error == null) avisos.mostrar("Precios al día.", null, null)
+            else avisos.mostrar(estado.error, "Reintentar") { pidioActualizar = true; onActualizar() }
         }
     }
 
@@ -262,6 +264,7 @@ fun PantallaLista(
                             selected = f == filtro,
                             onClick = { filtro = f; alInicio() },
                             modifier = Modifier.semantics { role = Role.RadioButton },
+                            border = bordeChip(f == filtro),
                             label = { Text(f.nombre) },
                             leadingIcon = if (f == filtro) ({ Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
                         )
@@ -278,8 +281,9 @@ fun PantallaLista(
                 HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listaEstado, contentPadding = PaddingValues(bottom = 24.dp)) {
-                // Al buscar o filtrar, los resultados van primero (con el teclado abierto solo cabía uno).
-                if (portada) {
+                // Al buscar, los resultados van primero (con el teclado abierto solo cabía uno). Al filtrar por
+                // categoría (sin teclado) se mantienen la central y la fecha: se sigue sabiendo qué se consulta.
+                if (busqueda.isBlank()) {
                     item {
                         BotonMercado(estado.mercadoActual, onCambiarMercado, Modifier.padding(top = 4.dp))
                         LineaActualizacion(
@@ -288,7 +292,7 @@ fun PantallaLista(
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
                         )
                         // Qué es "hasta", desde arriba: las tarjetas de abajo ya lo usan.
-                        Text(
+                        if (portada) Text(
                             "\"Hasta\" es lo justo por kilo en mercado o tianguis; el mayoreo es lo que se paga en la central.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -333,12 +337,14 @@ fun PantallaLista(
                         },
                         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    // Pista breve (la explicación completa está arriba en la portada).
-                    Text(
+                    // Pista breve al ver una categoría: en la portada ya está la explicación arriba, y al buscar
+                    // con el teclado abierto se deja el espacio a los resultados.
+                    if (!portada && busqueda.isBlank()) Text(
                         "\"Hasta\": lo justo en el puesto. Abajo, el mayoreo y su cambio en la semana (sem.).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)
+                            .leerComo("\"Hasta\" es lo justo en el puesto. Abajo, el mayoreo y su cambio en la semana."),
                     )
                 }
                 items(filtrados, key = { it.first.id }) { fila(it) }
@@ -358,13 +364,14 @@ fun PantallaLista(
                             )
                             if (conFiltro) {
                                 TextButton(onClick = { filtro = Filtro.TODOS }) { Text("Buscar \"$busqueda\" en todos") }
+                                TextButton(onClick = { busqueda = "" }) { Text("Borrar la búsqueda y ver ${filtro.nombre.lowercase()}") }
                             } else {
                                 TextButton(onClick = { busqueda = ""; filtro = Filtro.TODOS }) { Text("Ver todos los productos") }
                             }
                         }
                     }
                 }
-                item { FuenteSniim("Precios de mayoreo por kg.", Modifier.padding(16.dp)) }
+                item { FuenteSniim("Precios de mayoreo por kilo.", Modifier.padding(16.dp)) }
             }
           }
         }
@@ -447,7 +454,7 @@ private fun FilaProducto(
                     "hasta ${pesosRedondo(precioJusto(p, r.actual.frec))}/kg",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.clearAndSetSemantics { contentDescription = precioHablado },
+                    modifier = Modifier.leerComo(precioHablado),
                 )
                 // Mayoreo y su cambio: dato secundario (TalkBack lo lee junto al precio, a la derecha).
                 // FlowRow: con letra grande "▲ +13%" baja completo en vez de partirse.
@@ -467,10 +474,11 @@ private fun FilaProducto(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!grande) Column(
                     horizontalAlignment = Alignment.End,
-                    modifier = Modifier.clearAndSetSemantics { contentDescription = precioHablado },
+                    modifier = Modifier.leerComo(precioHablado),
                 ) {
-                    Text("hasta", style = MaterialTheme.typography.labelMedium)
-                    Text("${pesosRedondo(precioJusto(p, r.actual.frec))}/kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("hasta", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // La cifra con el color del nombre (en el lado derecho de ListItem salía gris).
+                    Text("${pesosRedondo(precioJusto(p, r.actual.frec))}/kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 IconButton(onClick = onAgregar) {
                     if (enMandado) {

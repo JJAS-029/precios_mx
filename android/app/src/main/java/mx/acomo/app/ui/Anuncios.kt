@@ -57,13 +57,13 @@ fun BannerAnuncio(plus: Boolean, modifier: Modifier = Modifier) {
     }
     DisposableEffect(vista) { onDispose { vista.destroy() } }
     // Enmarcado y rotulado para que no se confunda con el contenido de la app.
-    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         HorizontalDivider()
         Text(
             "Anuncio",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, top = 2.dp, bottom = 2.dp),
+            modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 2.dp),
         )
         AndroidView(
             { vista },

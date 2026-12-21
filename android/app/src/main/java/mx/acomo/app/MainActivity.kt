@@ -189,7 +189,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                 seleccionado = estado.mercado,
                 error = estado.error,
                 // Si se llegó desde un producto sin precio en la central, se vuelve a ese producto con la central nueva.
-                onElegir = { id -> vm.elegirMercado(id); if (pila.size > 1) pila.removeAt(pila.lastIndex) else pila.clear() },
+                // La misma central: solo se cierra (antes la volvía a descargar).
+                onElegir = { id -> if (id != estado.mercado) vm.elegirMercado(id); if (pila.size > 1) pila.removeAt(pila.lastIndex) else pila.clear() },
                 onVolver = if (estado.mercado == null) null else ({ pila.removeAt(pila.lastIndex) }),
                 onReintentar = vm::actualizar,
             )
@@ -250,9 +251,14 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                                 ultimoLugar = estado.ultimoLugar,
                                 fechaDatos = estado.datosActuales?.fechaDatos.orEmpty(),
                                 onGuardarPrecio = { precio, mayoreo, lugar -> vm.guardarPrecio(producto, precio, mayoreo, lugar) },
-                                onDeshacerGuardado = vm::deshacerUltimoRegistro,
+                                onDeshacerGuardado = vm::borrarRegistro,
+                                onCambiarLugar = vm::cambiarLugar,
                                 onVerMisPrecios = { abrir("misprecios") },
                                 hayMisPrecios = estado.registros.isNotEmpty(),
+                                ultimoAnotado = estado.registros.filter { it.productoId == producto.id }.maxByOrNull { it.id }?.let { u ->
+                                    "La última vez anotaste ${mx.acomo.app.data.pesos(u.precio)}/kg, el ${mx.acomo.app.data.fechaCorta(u.fecha)}" +
+                                        (if (u.lugar.isBlank()) "." else ", en ${u.lugar}.")
+                                },
                                 alternativas = remember(producto, estado.datosActuales) {
                                     alternativas(producto, estado.datosActuales?.productos.orEmpty())
                                 },
@@ -310,6 +316,7 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                         mercados = indice?.mercados.orEmpty().associate { it.id to "${it.nombre}, ${it.ciudad}" },
                         mercadoActual = estado.mercado,
                         ciudades = indice?.mercados.orEmpty().associate { it.id to it.ciudad },
+                        categorias = estado.datos?.productos.orEmpty().associate { it.id to it.categoria },
                         onBorrar = vm::borrarRegistro,
                         onAbrirProducto = { abrir(DETALLE + it) },
                         onVerProductos = { irA(Pestana.PRECIOS) },

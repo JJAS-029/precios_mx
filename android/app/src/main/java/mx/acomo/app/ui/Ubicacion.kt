@@ -45,3 +45,31 @@ suspend fun obtenerUbicacion(context: Context): Location? {
         }
     } ?: ultima
 }
+
+private tailrec fun android.content.Context.actividad(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.actividad()
+    else -> null
+}
+
+/**
+ * Tras un "no" al permiso: si Android ya no volverá a preguntar (se negó dos veces o "no volver a preguntar"),
+ * pedirlo otra vez no muestra nada; solo queda abrir los ajustes de la app.
+ */
+fun ubicacionBloqueada(context: Context): Boolean {
+    val act = context.actividad() ?: return false
+    return !tienePermisoUbicacion(context) &&
+        !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(act, Manifest.permission.ACCESS_COARSE_LOCATION)
+}
+
+/** Ajustes del sistema de esta app (permisos). */
+fun abrirAjustesApp(context: Context) {
+    runCatching {
+        context.startActivity(
+            android.content.Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", context.packageName, null),
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}

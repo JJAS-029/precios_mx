@@ -379,7 +379,10 @@ private fun SeccionAvisos(
             }
             FilaInterruptor(
                 "Avisarme cuando bajen",
-                "De los productos que sigues. Se revisa cada semana, cuando salen precios nuevos.",
+                // Encendido pero sin permiso: se dice que está en pausa (verlo en verde hacía creer que llegaría).
+                (if (avisos && !permiso) "En pausa hasta que permitas las notificaciones. " else "") +
+                    (if (seguidos.isEmpty()) "Aún no eliges productos: ábrelos y activa \"Avisarme cuando baje\"."
+                    else "De los productos de abajo. Se revisa cada semana, cuando salen precios nuevos."),
                 avisos,
                 onCambiar = { activo ->
                     onAvisos(activo)
@@ -389,7 +392,8 @@ private fun SeccionAvisos(
             )
             FilaInterruptor(
                 "Avisarme cuando empiece una temporada",
-                "Por ejemplo: \"Empieza la temporada de mandarina\". Un aviso al mes como máximo.",
+                (if (avisosTemporada && !permiso) "En pausa hasta que permitas las notificaciones. " else "") +
+                    "Por ejemplo: \"Empieza la temporada de mandarina\". Un aviso al mes como máximo.",
                 avisosTemporada,
                 onCambiar = { activo ->
                     onAvisosTemporada(activo)
@@ -398,10 +402,10 @@ private fun SeccionAvisos(
                 modifier = Modifier.padding(vertical = 8.dp),
             )
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            TituloTarjeta("Productos que sigues", Modifier.padding(vertical = 4.dp))
+            TituloTarjeta("Productos con aviso de bajada", Modifier.padding(vertical = 4.dp))
             if (seguidos.isEmpty()) {
                 Text(
-                    "Aún no sigues ningún producto. Ábrelo y activa \"Avisarme cuando baje\".",
+                    "Ninguno todavía.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp),

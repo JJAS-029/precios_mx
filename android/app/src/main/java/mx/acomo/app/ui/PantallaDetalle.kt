@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -79,6 +80,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -131,11 +136,14 @@ fun PantallaDetalle(
     ultimoLugar: String,
     /** Fecha (AAAA-MM-DD) del dato más reciente del mercado. */
     fechaDatos: String,
-    onGuardarPrecio: (precio: Double, mayoreo: Double, lugar: String) -> Unit,
-    onDeshacerGuardado: () -> Unit,
+    onGuardarPrecio: (precio: Double, mayoreo: Double, lugar: String) -> Long,
+    onDeshacerGuardado: (id: Long) -> Unit,
+    onCambiarLugar: (id: Long, lugar: String) -> Boolean,
     onVerMisPrecios: () -> Unit,
     /** ¿Hay precios guardados? Muestra "Ver mis precios" sin tener que guardar uno nuevo. */
     hayMisPrecios: Boolean,
+    /** "La última vez anotaste $130 el kilo, el lun 21 dic, en Tianguis": se ve al decidir si cobran de más. */
+    ultimoAnotado: String? = null,
     /** Sustitutos en el mismo mercado (ver [mx.acomo.app.data.alternativas]). */
     alternativas: List<Alternativa>,
     onAbrirProducto: (String) -> Unit,
@@ -165,7 +173,8 @@ fun PantallaDetalle(
                 title = {
                     Column {
                         Text(producto.nombreVisible, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                        Text(
+                        // Con letra grande no caben dos líneas en la barra (se recortaban): solo el producto.
+                        if (LocalDensity.current.fontScale < 1.3f) Text(
                             "${mercado.nombre}, ${mercado.ciudad}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -209,7 +218,7 @@ fun PantallaDetalle(
             // ----- lo que se necesita en el puesto: precio, referencia y semáforo
             TarjetaPrecio(producto, r.actual.frec, r.actual.min, r.actual.max, r.cambioSemanal, r.promedio8, r.vsPromedio,
                 r.actual.semana, fechaDatos)
-            TarjetaSemaforo(producto, r.actual.frec, ultimoLugar, onDeshacerGuardado, onVerMisPrecios, hayMisPrecios) { precio, lugar ->
+            TarjetaSemaforo(producto, r.actual.frec, ultimoLugar, onDeshacerGuardado, onCambiarLugar, onVerMisPrecios, hayMisPrecios, ultimoAnotado) { precio, lugar ->
                 onGuardarPrecio(precio, r.actual.frec, lugar)
             }
             // Si está caro y hay algo mejor, eso va antes que el mandado: es lo que cambia la compra.
@@ -340,7 +349,7 @@ private fun TarjetaPrecio(
             val justo = "hasta ${pesosRedondo(referencia)}/kg"
             Text(
                 justo, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = hablado(justo) },
+                modifier = Modifier.leerComo(hablado(justo)),
             )
         }
         TextButton(
@@ -350,7 +359,7 @@ private fun TarjetaPrecio(
         ) {
             Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("¿Cómo se calcula?", textDecoration = TextDecoration.Underline)
+            Text("¿Cómo se calcula?")
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.25f))
         Text("Mayoreo en la central, semana del ${etiquetaSemana(semana)}", style = MaterialTheme.typography.labelLarge)
@@ -360,7 +369,7 @@ private fun TarjetaPrecio(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.clearAndSetSemantics { contentDescription = "${pesos(mayoreo)} el kilo" }) {
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.leerComo("${pesos(mayoreo)} el kilo")) {
                 Text(pesos(mayoreo), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(" /kg", modifier = Modifier.padding(bottom = 4.dp))
             }
@@ -379,7 +388,7 @@ private fun TarjetaPrecio(
                 Text(
                     "El precio de mayoreo es lo que se paga por kilo en la central de abasto, según los datos oficiales " +
                         "del gobierno (SNIIM). En el mercado o tianguis es normal pagar más por el transporte, la merma y la " +
-                        "venta al menudeo. Tomamos como justo hasta un $margen % más que el mayoreo: de ${pesos(mayoreo)} " +
+                        "venta al menudeo. Tomamos como justo hasta un $margen% más que el mayoreo: de ${pesos(mayoreo)} " +
                         "a ${pesos(referencia)} el kilo. Es un estimado; puede variar según el puesto y la calidad.",
                 )
             },
@@ -401,10 +410,13 @@ private fun TarjetaSemaforo(
     producto: Producto,
     mayoreo: Double,
     ultimoLugar: String,
-    onDeshacer: () -> Unit,
+    onDeshacer: (id: Long) -> Unit,
+    onCambiarLugar: (id: Long, lugar: String) -> Boolean,
     onVerMisPrecios: () -> Unit,
     hayMisPrecios: Boolean,
-    onGuardar: (precioKg: Double, lugar: String) -> Unit,
+    /** "La última vez anotaste $130 el kilo, el lun 21 dic, en Tianguis": se ve al decidir si cobran de más. */
+    ultimoAnotado: String? = null,
+    onGuardar: (precioKg: Double, lugar: String) -> Long,
 ) {
     val avisos = LocalAvisos.current
     val teclado = LocalSoftwareKeyboardController.current
@@ -415,6 +427,8 @@ private fun TarjetaSemaforo(
     var texto by rememberSaveable(producto.id) { mutableStateOf("") }
     var lugar by rememberSaveable(producto.id) { mutableStateOf(ultimoLugar) }
     var guardado by rememberSaveable(producto.id) { mutableStateOf<String?>(null) }
+    var guardadoId by rememberSaveable(producto.id) { mutableStateOf<Long?>(null) }
+    val campoPrecio = remember { FocusRequester() }
     val escrito = texto.toDoubleOrNull()?.takeIf { it > 0 }
     // El semáforo siempre compara por kilo; si se cobra por pieza, se convierte con el peso promedio.
     val precioKg = escrito?.let {
@@ -449,7 +463,10 @@ private fun TarjetaSemaforo(
                     "${unidad.nombre}, lo justo es hasta ${pesosRedondo(justoKg * kgUnidad)}.",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    modifier = Modifier.padding(top = 8.dp).clearAndSetSemantics {
+                        liveRegion = LiveRegionMode.Polite
+                        text = AnnotatedString(hablado("${unidad.nombre}, lo justo es hasta ${pesosRedondo(justoKg * kgUnidad)}."))
+                    },
                 )
             }
         }
@@ -471,7 +488,7 @@ private fun TarjetaSemaforo(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { teclado?.hide() }),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).semantics {
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(campoPrecio).semantics {
                 if (sospechoso) error(if (muyAlto) "El precio parece muy alto" else "El precio parece muy bajo")
             },
         )
@@ -488,7 +505,7 @@ private fun TarjetaSemaforo(
                 Column(Modifier.padding(12.dp)) {
                     Text("Revisa el número", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     // Dice lo que se escribió y en qué unidad: el error común es dejar otra unidad elegida.
-                    val escritoTexto = "Escribiste ${pesos(escrito ?: 0.0)} ${unidad.etiqueta}" +
+                    val escritoTexto = "Escribiste $$texto ${unidad.etiqueta}" +
                         (if (unidad != UnidadCobro.KILO) " (son ${pesos(precioKg)} el kilo)" else "") + ". "
                     Text(
                         escritoTexto + if (muyAlto) {
@@ -498,23 +515,38 @@ private fun TarjetaSemaforo(
                             "Parece muy bajo (el mayoreo es ${pesos(mayoreo)} el kilo): revisa si faltó un número."
                         },
                     )
-                    OutlinedButton(
-                        onClick = { confirmado = "$texto|$unidad" },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onErrorContainer),
-                        modifier = Modifier.padding(top = 8.dp),
-                    ) { Text("Sí, es correcto", fontWeight = FontWeight.Bold) }
+                    // Lo más probable es un error de dedo: la acción principal es corregir; confirmar queda en segundo plano.
+                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Button(
+                            shapes = ButtonDefaults.shapes(),
+                            onClick = { texto = ""; campoPrecio.requestFocus(); teclado?.show() },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.onErrorContainer,
+                                contentColor = MaterialTheme.colorScheme.errorContainer,
+                            ),
+                        ) { Text("Corregir precio") }
+                        TextButton(
+                            shapes = ButtonDefaults.shapes(),
+                            onClick = { confirmado = "$texto|$unidad" },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                        ) { Text("Sí, es correcto", textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) }
+                    }
                 }
             }
         } else if (ev != null && precioKg != null) {
+            // Cuántos pesos de más, en la unidad en que cobran (sin restar de cabeza en el puesto).
+            val kgCobro = when (unidad) { UnidadCobro.PIEZA -> peso; else -> unidad.kg }
+            val deMas = if (kgCobro != null) "Te cobran ${pesosRedondo((precioKg - ev.referencia) * kgCobro)} de más ${unidad.etiqueta}"
+                else "Te cobran ${pesosRedondo(precioKg - ev.referencia)} de más por kilo"
+            val arriba = porcentaje(ev.diferencia).removePrefix("+")
             val (color, titulo, detalle) = when (ev.semaforo) {
                 Semaforo.VERDE -> if (precioKg < mayoreo) {
                     Triple(ColoresSemaforo.verde, "Muy barato", "Está debajo del precio de mayoreo: revisa la calidad y el peso.")
                 } else {
                     Triple(ColoresSemaforo.verde, "Buen precio", "Está dentro de lo razonable.")
                 }
-                Semaforo.AMARILLO -> Triple(ColoresSemaforo.amarillo, "Un poco caro", "Está ${porcentaje(ev.diferencia).removePrefix("+")} arriba del precio justo.")
-                Semaforo.ROJO -> Triple(ColoresSemaforo.rojo, "Caro", "Está ${porcentaje(ev.diferencia).removePrefix("+")} arriba del precio justo. Compara en otro puesto.")
+                Semaforo.AMARILLO -> Triple(ColoresSemaforo.amarillo, "Un poco caro", "$deMas ($arriba arriba de lo justo).")
+                Semaforo.ROJO -> Triple(ColoresSemaforo.rojo, "Caro", "$deMas ($arriba arriba de lo justo). Compara en otro puesto.")
             }
             // El veredicto y lo justo en la unidad elegida suben juntos sobre el teclado.
             Column(Modifier.bringIntoViewRequester(resultado)) {
@@ -531,17 +563,18 @@ private fun TarjetaSemaforo(
                 }
             }
             // En la misma unidad en que cobran: "por ½ kg, lo justo es hasta $53" (sin hacer la división en el puesto).
-            Text(
-                when (unidad) {
+            val justoUnidad = when (unidad) {
                     UnidadCobro.MEDIO, UnidadCobro.CUARTO ->
                         "${unidad.nombre}, lo justo es hasta ${pesosRedondo(ev.referencia * unidad.kg)} (hasta ${pesosRedondo(ev.referencia)} el kilo)."
                     UnidadCobro.PIEZA -> if (peso != null) "Por pieza, lo justo es hasta ${pesosRedondo(ev.referencia * peso)} (hasta ${pesosRedondo(ev.referencia)} el kilo)."
                         else "Lo justo es hasta ${pesosRedondo(ev.referencia)} el kilo."
                     UnidadCobro.KILO -> "Lo justo es hasta ${pesosRedondo(ev.referencia)} el kilo: el mayoreo (${pesos(mayoreo)}) más lo que suele cobrar quien vende al menudeo."
-                },
+                }
+            Text(
+                justoUnidad,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.padding(top = 8.dp).leerComo(hablado(justoUnidad)),
             )
             }
 
@@ -559,13 +592,20 @@ private fun TarjetaSemaforo(
             )
             val claveActual = "$texto|$lugar|$unidad"
             if (guardado == claveActual) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                // FlowRow: con letra grande el botón baja de línea en vez de aplastar el texto.
+                FlowRow(
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Guardado en Mis precios", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    ) {
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Guardado en Mis precios", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     TextButton(onClick = onVerMisPrecios) { Text("Ver mis precios") }
                 }
             } else {
@@ -575,24 +615,42 @@ private fun TarjetaSemaforo(
                     shapes = ButtonDefaults.shapes(),
                     // Con un número que parece mal escrito no se guarda: ensuciaría el historial y el promedio.
                     enabled = !sospechoso,
+                    border = if (!sospechoso) bordeBoton() else ButtonDefaults.outlinedButtonBorder(enabled = false),
                     onClick = {
-                        if (soloLugar) onDeshacer()
-                        onGuardar(precioKg, lugar)
-                        guardado = claveActual
-                        avisos.mostrar(if (soloLugar) "Lugar actualizado." else "Guardado en Mis precios.", "Deshacer") { onDeshacer(); guardado = null }
+                        val id = guardadoId
+                        val claveAnterior = guardado
+                        if (soloLugar && id != null && onCambiarLugar(id, lugar)) {
+                            // Deshacer regresa el lugar anterior; el precio sigue guardado.
+                            val anterior = claveAnterior.orEmpty().substringAfter('|').substringBeforeLast('|')
+                            guardado = claveActual
+                            avisos.mostrar("Lugar actualizado.", "Deshacer") { onCambiarLugar(id, anterior); lugar = anterior; guardado = claveAnterior }
+                        } else {
+                            val nuevo = onGuardar(precioKg, lugar)
+                            guardadoId = nuevo
+                            guardado = claveActual
+                            avisos.mostrar("Guardado en Mis precios.", "Deshacer") { onDeshacer(nuevo); guardado = null; guardadoId = null }
+                        }
                     },
                     modifier = Modifier.padding(top = 8.dp),
                 ) { Text(if (soloLugar) "Guardar con este lugar" else "Guardar en Mis precios") }
             }
         } else if (texto.isNotEmpty()) {
             Text(
-                "Escribe solo el precio, por ejemplo 45 o 45.50.",
+                if (texto.toDoubleOrNull() == 0.0) "Escribe un precio mayor a cero." else "Escribe solo el precio, por ejemplo 45 o 45.50.",
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         if (hayMisPrecios && guardado == null && texto.isEmpty()) {
+            if (ultimoAnotado != null) {
+                Text(
+                    ultimoAnotado,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp).leerComo(hablado(ultimoAnotado)),
+                )
+            }
             TextButton(onClick = onVerMisPrecios, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
                 Text("Ver mis precios anotados")
             }
@@ -676,13 +734,20 @@ private fun TarjetaCompra(
             },
         )
         if (seguido && !permiso && mostrarNegado) {
+            // Mismo recuadro que en Ajustes para la misma situación.
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+            Column(Modifier.padding(12.dp)) {
             Text(
-                "Las notificaciones están desactivadas en el teléfono; no te llegará el aviso.",
+                "Para que te llegue este aviso, permite las notificaciones de la app en el teléfono.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
-            FilledTonalButton(
+            Button(
                 onClick = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !yaPedido) {
                         pedir.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -700,6 +765,8 @@ private fun TarjetaCompra(
                 Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.width(8.dp))
                 Text("Activar notificaciones")
+            }
+            }
             }
         }
     }
@@ -733,8 +800,9 @@ private fun TarjetaCercanos(indice: Indice, producto: Producto, mercado: Mercado
                 Spacer(Modifier.width(12.dp))
                 Text(
                     "${pesos(frec)}/kg",
-                    fontWeight = if (actual) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier.clearAndSetSemantics { contentDescription = "${pesos(frec)} el kilo" },
+                    fontWeight = if (actual || barato) FontWeight.Bold else FontWeight.Normal,
+                    color = if (barato) ColorBaja else androidx.compose.ui.graphics.Color.Unspecified,
+                    modifier = Modifier.leerComo("${pesos(frec)} el kilo"),
                 )
             }
         }

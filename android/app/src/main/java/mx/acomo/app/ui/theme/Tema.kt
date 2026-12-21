@@ -104,7 +104,7 @@ enum class EstiloColor(val nombre: String, val muestra: Color, val plus: Boolean
 
 /** Claro u oscuro. Gratis para todos (es también una cuestión de accesibilidad). */
 enum class ModoTema(val nombre: String) {
-    SISTEMA("Sistema"), CLARO("Claro"), OSCURO("Oscuro");
+    SISTEMA("Como el teléfono"), CLARO("Claro"), OSCURO("Oscuro");
 
     companion object {
         fun desde(nombre: String?): ModoTema = entries.find { it.name == nombre } ?: SISTEMA

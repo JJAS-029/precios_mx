@@ -188,7 +188,8 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
             "No se pudieron descargar los precios. Revisa tu conexión."
         }
 
-    fun guardarPrecio(producto: Producto, precio: Double, mayoreo: Double, lugar: String) {
+    /** Devuelve el id del registro, para poder corregir su lugar o deshacerlo. */
+    fun guardarPrecio(producto: Producto, precio: Double, mayoreo: Double, lugar: String): Long {
         val estado = _estado.value
         val registro = RegistroPrecio(
             id = System.currentTimeMillis(),
@@ -205,6 +206,18 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
         val nuevos = estado.registros + registro
         _estado.update { it.copy(registros = nuevos, ultimoLugar = lugar.trim()) }
         viewModelScope.launch { almacen.guardar(nuevos) }
+        return registro.id
+    }
+
+    /** Corrige el "¿Dónde?" de un precio ya guardado. Falso si ya no existe (se borró en Mis precios). */
+    fun cambiarLugar(id: Long, lugar: String): Boolean {
+        val registros = _estado.value.registros
+        if (registros.none { it.id == id }) return false
+        val nuevos = registros.map { if (it.id == id) it.copy(lugar = lugar.trim()) else it }
+        almacen.ultimoLugar = lugar.trim()
+        _estado.update { it.copy(registros = nuevos, ultimoLugar = lugar.trim()) }
+        viewModelScope.launch { almacen.guardar(nuevos) }
+        return true
     }
 
     fun elegirEstilo(estilo: EstiloColor) {
@@ -336,13 +349,6 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
         almacen.avisos = activo
         _estado.update { it.copy(avisos = activo) }
         AvisosPrecios.programar(getApplication())
-    }
-
-    /** Deshacer de "Guardar en Mis precios". */
-    fun deshacerUltimoRegistro() {
-        val nuevos = _estado.value.registros.dropLast(1)
-        _estado.update { it.copy(registros = nuevos) }
-        viewModelScope.launch { almacen.guardar(nuevos) }
     }
 
     fun borrarRegistro(id: Long) {

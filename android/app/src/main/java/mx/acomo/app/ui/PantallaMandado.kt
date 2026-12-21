@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -266,7 +267,7 @@ private fun TarjetaTotal(p: mx.acomo.app.data.Presupuesto, n: Int, mercado: Stri
     val sobre = MaterialTheme.colorScheme.onPrimaryContainer
     // Botones con el color de texto de la tarjeta: se ven bien en cualquier tema.
     val colores = ButtonDefaults.outlinedButtonColors(contentColor = sobre)
-    val borde = BorderStroke(1.dp, sobre.copy(alpha = 0.6f))
+    val borde = BorderStroke(1.dp, sobre.copy(alpha = 0.85f))
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = sobre),
@@ -351,13 +352,21 @@ private fun FilaMandado(l: LineaMandado, onCambiar: (ArticuloMandado) -> Unit, o
             Text(l.producto?.nombreVisible ?: l.articulo.nombre, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 l.subtotalEstimado?.let { "hasta ${pesosRedondo(it)}" } ?: "Sin precio aquí",
-                modifier = Modifier.clearAndSetSemantics {
-                    contentDescription = l.subtotalEstimado?.let { "hasta ${pesosRedondo(it)}" } ?: "Sin precio aquí"
-                },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (l.subtotalEstimado == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
+            // Si no es 1 kg, también por kilo: los letreros del tianguis están por kilo.
+            val kg = l.articulo.kg
+            val porKilo = l.subtotalEstimado?.takeIf { kg > 0 && (kg != 1.0 || l.articulo.piezas != null) }?.let { it / kg }
+            if (porKilo != null) {
+                Text(
+                    "${pesosRedondo(porKilo)}/kg",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.leerComo("${pesosRedondo(porKilo)} el kilo"),
+                )
+            }
         }
     }
     if (!grande) Box(Modifier.padding(end = 12.dp)) { SelectorCantidad(l.articulo, onCambiar) }
@@ -394,7 +403,7 @@ fun SelectorCantidad(a: ArticuloMandado, onCambiar: (ArticuloMandado) -> Unit) {
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(min = 64.dp).padding(horizontal = 4.dp)
-                    .clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$cantidadHablada de $nombre" },
+                    .clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; text = androidx.compose.ui.text.AnnotatedString("$cantidadHablada de $nombre") },
             )
             FilledTonalIconButton(onClick = {
                 onCambiar(
@@ -413,9 +422,11 @@ fun SelectorCantidad(a: ArticuloMandado, onCambiar: (ArticuloMandado) -> Unit) {
                 },
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
+                // Subrayado: se ve que se toca (parecía texto informativo).
                 Text(
-                    if (piezas != null) "unos ${cantidad(a.kg)} · usar kilos" else "Usar piezas",
+                    if (piezas != null) "Cambiar a kilos (unos ${cantidad(a.kg)})" else "Cambiar a piezas",
                     style = MaterialTheme.typography.labelMedium,
+                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
                     modifier = Modifier.clearAndSetSemantics {
                         contentDescription = if (piezas != null) "Unos ${hablado(cantidad(a.kg))}. Cambiar a kilos" else "Cambiar a piezas"
                     },

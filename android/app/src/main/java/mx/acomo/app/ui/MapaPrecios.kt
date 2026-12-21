@@ -193,7 +193,7 @@ private fun MapaMexico(
                     drawPath(trazo, ColoresMapa.de(pais.nivel(dato), oscuro), style = Fill)
                     drawPath(trazo, separador, style = Stroke(linea))
                 } else {
-                    // Sin datos: blanco con contorno, para no confundirlo con el gris de "como en el país".
+                    // Sin datos: sin relleno (el fondo), solo contorno, para no confundirlo con el gris de "como en el país".
                     drawPath(trazo, vacio, style = Fill)
                     drawPath(trazo, sinDatos, style = Stroke(linea))
                 }
@@ -303,18 +303,14 @@ private fun ListaCentrales(pais: PreciosPais, propia: String, elegida: String?, 
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
+            MarcaElegida(m.id == elegida)
+            // El nivel va bajo el nombre: a la derecha, con letra grande, aplastaba el nombre de la central.
+            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                 Text(m.ciudad + if (esPropia) " (tu central)" else "", fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.bodyMedium)
-                Text(m.estado, style = MaterialTheme.typography.labelMedium, color = secundario)
+                Text("${m.estado} · ${pais.nivel(precio).texto}", style = MaterialTheme.typography.labelMedium, color = secundario)
             }
-            Text(
-                pais.nivel(precio).texto,
-                style = MaterialTheme.typography.labelMedium,
-                color = secundario,
-                modifier = Modifier.padding(end = 8.dp),
-            )
-            Text("${pesos(precio)}/kg", fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.semantics { contentDescription = "${pesos(precio)} el kilo" })
-            if (m.id == elegida) Icon(Icons.Filled.Check, contentDescription = null, Modifier.padding(start = 4.dp).size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("${pesos(precio)}/kg", fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.leerComo("${pesos(precio)} el kilo"))
         }
     }
 }
@@ -356,7 +352,7 @@ private fun Leyenda(oscuro: Boolean, sinDatos: Boolean) {
     FlowRow(
         Modifier.fillMaxWidth().padding(top = 12.dp).clearAndSetSemantics {
             contentDescription = "Leyenda: azul, más barato que lo típico; gris, como lo típico; rojo, más caro." +
-                if (sinDatos) " Blanco con contorno: sin datos." else ""
+                if (sinDatos) " Sin relleno, solo contorno: sin datos." else ""
         },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -401,20 +397,25 @@ private fun ListaEstados(pais: PreciosPais, propio: String, elegido: String?, on
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                e.estado + if (esPropio) " (tu estado)" else "",
-                Modifier.weight(1f),
-                fontWeight = if (esPropio) FontWeight.Bold else FontWeight.Normal,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                pais.nivel(e).texto,
-                style = MaterialTheme.typography.labelMedium,
-                color = secundario,
-                modifier = Modifier.padding(end = 8.dp),
-            )
-            Text("${pesos(e.precio)}/kg", fontWeight = if (esPropio) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.semantics { contentDescription = "${pesos(e.precio)} el kilo" })
-            if (e.estado == elegido) Icon(Icons.Filled.Check, contentDescription = null, Modifier.padding(start = 4.dp).size(18.dp))
+            MarcaElegida(e.estado == elegido)
+            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                Text(
+                    e.estado + if (esPropio) " (tu estado)" else "",
+                    fontWeight = if (esPropio) FontWeight.Bold else FontWeight.Normal,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(pais.nivel(e).texto, style = MaterialTheme.typography.labelMedium, color = secundario)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("${pesos(e.precio)}/kg", fontWeight = if (esPropio) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.leerComo("${pesos(e.precio)} el kilo"))
         }
+    }
+}
+
+/** Palomita de la fila elegida, a la izquierda y con su lugar reservado: los precios quedan alineados en columna. */
+@Composable
+private fun MarcaElegida(elegida: Boolean) {
+    Box(Modifier.width(24.dp)) {
+        if (elegida) Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(18.dp))
     }
 }

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +53,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -126,12 +129,23 @@ fun SelectorUnico(opciones: List<String>, elegido: Int, onElegir: (Int) -> Unit,
                 selected = i == elegido,
                 onClick = { onElegir(i) },
                 modifier = Modifier.semantics { contentDescription = hablado(o); role = Role.RadioButton },
+                border = bordeChip(i == elegido),
                 label = { Text(o) },
                 leadingIcon = if (i == elegido) ({ Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
             )
         }
     }
 }
+
+/** Borde de chip con contraste 3:1 (el de Material, outlineVariant, se perdía a pleno sol). */
+@Composable
+fun bordeChip(elegido: Boolean) = FilterChipDefaults.filterChipBorder(
+    enabled = true, selected = elegido, borderColor = MaterialTheme.colorScheme.outline,
+)
+
+/** Borde de botón con contorno, con el mismo contraste. */
+@Composable
+fun bordeBoton() = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 
 /**
  * Cómo se dice un precio o cantidad en voz: "/kg" es "el kilo", "/L" "el litro", "½ kg" "medio kilo", "250 g"
@@ -143,6 +157,13 @@ fun hablado(texto: String): String = texto
     .replace("/kg", " el kilo").replace("/L", " el litro").replace("/pza", " la pieza")
     .replace(Regex("""(?<![\d.])1 kg\b"""), "1 kilo").replace(Regex("""(\d) kg\b"""), "$1 kilos").replace(Regex("""(\d) g\b"""), "$1 gramos")
     .replace("≈", "unos")
+
+/**
+ * Cómo lee TalkBack un texto (p. ej. "$106 el kilo" en vez de "$106/kg"). Usa la propiedad `text`, no
+ * `contentDescription`: dentro de una fila fusionada, un contentDescription hace que TalkBack lea SOLO eso y se
+ * salte el nombre del producto y lo demás; `text` se une en orden con los textos de alrededor.
+ */
+fun Modifier.leerComo(texto: String): Modifier = clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(texto) }
 
 // ------------------------------------------------------------------ avisos (Snackbar)
 
@@ -198,8 +219,15 @@ fun EstadoVacio(
     accion: String? = null,
     onAccion: (() -> Unit)? = null,
 ) {
+    // Con letra grande el texto crece: se puede desplazar para llegar al botón (sin cortarlo). Dentro de una
+    // lista (alto sin límite) no se agrega otro desplazamiento.
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
+    val alto = maxHeight
+    val desplazable = constraints.hasBoundedHeight
     Column(
-        modifier.fillMaxSize().padding(32.dp),
+        Modifier.fillMaxWidth()
+            .then(if (desplazable) Modifier.verticalScroll(rememberScrollState()).heightIn(min = alto) else Modifier)
+            .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -224,6 +252,7 @@ fun EstadoVacio(
         if (accion != null && onAccion != null) {
             Button(onClick = onAccion, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 20.dp)) { Text(accion) }
         }
+    }
     }
 }
 
@@ -388,7 +417,7 @@ fun Cambio(valor: Double?, modifier: Modifier = Modifier, contra: String = "cont
         color = color,
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
-        modifier = modifier.clearAndSetSemantics { contentDescription = cambioHablado(valor, contra) },
+        modifier = modifier.leerComo(cambioHablado(valor, contra)),
     )
 }
 

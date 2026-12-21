@@ -45,10 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import mx.acomo.app.data.factorMenudeo
 import mx.acomo.app.data.RegistroPrecio
 import mx.acomo.app.data.Semaforo
 import mx.acomo.app.data.fechaCorta
 import mx.acomo.app.data.pesos
+import mx.acomo.app.data.pesosRedondo
 import mx.acomo.app.data.registrosCsv
 import mx.acomo.app.ui.theme.ColoresSemaforo
 import androidx.compose.foundation.clickable
@@ -68,6 +70,8 @@ fun PantallaMisPrecios(
     mercadoActual: String? = null,
     /** id -> ciudad, para decir "en Toluca" en las filas de otra central. */
     ciudades: Map<String, String> = emptyMap(),
+    /** id de producto -> categoría, para el precio justo (el margen cambia en huevo, pollo y chiles secos). */
+    categorias: Map<String, String> = emptyMap(),
     onBorrar: (Long) -> Unit,
     onAbrirProducto: (String) -> Unit,
     onVerProductos: () -> Unit,
@@ -105,7 +109,7 @@ fun PantallaMisPrecios(
         }
 
         LazyColumn(Modifier.padding(padding).fillMaxSize()) {
-            item { Resumen(registros) }
+            item { Resumen(registros, categorias) }
             items(registros.sortedByDescending { it.id }, key = { it.id }) { r ->
                 ListItem(
                     leadingContent = { Punto(r.semaforo) },
@@ -121,10 +125,15 @@ fun PantallaMisPrecios(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.clearAndSetSemantics { contentDescription = "pagaste ${pesos(r.precio)} el kilo" },
+                                modifier = Modifier.leerComo("pagaste ${pesos(r.precio)} el kilo"),
                             )
                             Text("${veredicto(r.semaforo, r.factor)} · ${fechaCorta(r.fecha)}$lugar")
-                            Text("Mayoreo$otra ${pesos(r.mayoreo)} el kilo · ${sobreMayoreo(r.factor)}", style = MaterialTheme.typography.bodySmall)
+                            // Contra lo justo, como en el semáforo (contra el mayoreo, un precio justo sonaba a abuso).
+                            val justo = r.mayoreo * factorMenudeo(categorias[r.productoId].orEmpty())
+                            Text(
+                                "Lo justo$otra era hasta ${pesosRedondo(justo)} el kilo · ${contraJusto(r.precio / justo)} · mayoreo ${pesos(r.mayoreo)}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                     },
                     trailingContent = {
@@ -142,7 +151,7 @@ fun PantallaMisPrecios(
         AlertDialog(
             onDismissRequest = { aBorrar = null },
             title = { Text("¿Borrar este precio?") },
-            text = { Text("${r.producto}, ${pesos(r.precio)}/kg del ${fechaCorta(r.fecha)}") },
+            text = { Text("${r.producto}, ${pesos(r.precio)} el kilo, del ${fechaCorta(r.fecha)}") },
             confirmButton = {
                 TextButton(onClick = { onBorrar(r.id); aBorrar = null }) { Text("Borrar") }
             },
@@ -152,8 +161,8 @@ fun PantallaMisPrecios(
 }
 
 @Composable
-private fun Resumen(registros: List<RegistroPrecio>) {
-    val promedio = registros.map { it.factor }.average()
+private fun Resumen(registros: List<RegistroPrecio>, categorias: Map<String, String>) {
+    val promedio = registros.map { it.precio / (it.mayoreo * factorMenudeo(categorias[it.productoId].orEmpty())) }.average()
     val justos = registros.count { it.semaforo == Semaforo.VERDE }
     Card(
         shape = MaterialTheme.shapes.large,
@@ -169,14 +178,12 @@ private fun Resumen(registros: List<RegistroPrecio>) {
             )
             // Primero si fue justo; luego la comparación con el mayoreo (pagar más que el mayoreo es normal).
             Text(
-                (if (registros.size == 1) (if (justos == 1) "Fue un precio justo" else "No fue un precio justo")
-                else "$justos de ${registros.size} fueron precios justos") +
-                    ". En promedio, ${sobreMayoreo(promedio)}" + when {
-                        // La aclaración depende de lo que de verdad pasó (antes siempre decía "normal en el puesto").
-                        promedio < 1.0 -> "."
-                        justos * 2 >= registros.size -> " (dentro de lo normal en el puesto)."
-                        else -> " (arriba de lo normal en el puesto)."
-                    },
+                // Con un solo precio no se habla de "promedio".
+                if (registros.size == 1) {
+                    (if (justos == 1) "Fue un precio justo" else "No fue un precio justo") + ": ${contraJusto(promedio)}."
+                } else {
+                    "$justos de ${registros.size} fueron precios justos. En promedio, ${contraJusto(promedio)}."
+                },
             )
             Text(
                 "Con \"Enviar\" (arriba) nos mandas estos precios por correo (a ${CORREO_APP}). Nos ayudan a ajustar el " +
@@ -205,13 +212,12 @@ private fun veredicto(s: Semaforo, factor: Double) = when (s) {
     Semaforo.ROJO -> "Caro"
 }
 
-/** "60 % más que el mayoreo". */
-private fun sobreMayoreo(factor: Double): String {
+/** precio / lo justo -> "23% arriba de lo justo" o "dentro de lo justo". */
+private fun contraJusto(factor: Double): String {
     val pct = ((factor - 1) * 100).roundToInt()
     return when {
-        pct > 0 -> "$pct % más que el mayoreo"
-        pct < 0 -> "${-pct} % menos que el mayoreo"
-        else -> "lo mismo que el mayoreo"
+        pct > 0 -> "$pct% arriba de lo justo"
+        else -> "dentro de lo justo"
     }
 }
 

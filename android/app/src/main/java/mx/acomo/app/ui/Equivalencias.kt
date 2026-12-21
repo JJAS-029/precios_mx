@@ -85,6 +85,7 @@ fun TarjetaAlternativas(
             Text(
                 "Comparado contra el promedio de 8 semanas de cada producto.",
                 style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
             )
         }
@@ -108,12 +109,12 @@ private fun FilaAlternativa(p: Producto, r: Resumen, motivo: String, onClick: ()
             Text(
                 "hasta ${precioJustoTexto(p, r.actual.frec)}/kg",
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = "precio justo hasta ${precioJustoTexto(p, r.actual.frec)} el kilo" },
+                modifier = Modifier.leerComo("precio justo hasta ${precioJustoTexto(p, r.actual.frec)} el kilo"),
             )
         }
         Column(Modifier.weight(1f)) {
             Text(p.nombreVisible, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(motivo, style = MaterialTheme.typography.labelMedium)
+            Text(motivo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VsPromedio(r.vsPromedio)
             if (grande) precio()
         }
@@ -200,7 +201,7 @@ private fun VsPromedio(valor: Double) {
     }.replace("%", " por ciento")
     Text(
         texto, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = color,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = hablado },
+        modifier = Modifier.leerComo(hablado),
     )
 }
 
