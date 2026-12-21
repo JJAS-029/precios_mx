@@ -1,5 +1,9 @@
 package mx.acomo.app.ui
 
+import androidx.compose.runtime.LaunchedEffect
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -133,11 +137,13 @@ fun PantallaMercados(
     ) { padding ->
         if (indice == null) {
             Column(
-                Modifier.padding(padding).fillMaxSize().padding(32.dp),
+                Modifier.padding(padding).fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // También sin conexión se dice qué es la app (era lo primero que veía quien la instala sin señal).
+                if (onVolver == null) Presentacion()
                 if (error == null) {
-                    LoadingIndicator(Modifier.size(64.dp))
+                    LoadingIndicator(Modifier.padding(top = 32.dp).size(56.dp))
                     Text(
                         "Cargando centrales de abasto…",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -167,29 +173,19 @@ fun PantallaMercados(
             }
         }
 
-        LazyColumn(Modifier.padding(padding).fillMaxSize()) {
+        val actual = indice.mercados.find { it.id == seleccionado }
+        val listaEstado = rememberLazyListState()
+        // Con la ubicación, la lista se desplaza a "Más cercanos a ti" (antes solo se reordenaba debajo).
+        LaunchedEffect(lat) {
+            if (lat != null) listaEstado.animateScrollToItem(if (onVolver == null) 4 else 3)
+        }
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), state = listaEstado) {
             if (onVolver == null) {
-                item {
-                    // Primer uso: qué es la app antes de pedir nada.
-                    Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(R.drawable.logo_koala),
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                        )
-                        Spacer(Modifier.width(16.dp))
-                        Column {
-                            Text("¿A cómo?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                            Text(
-                                "Cuánto es justo pagar en el mercado o tianguis, y dónde está la gasolina más barata.",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
+                item { Presentacion() }
             }
             item {
-                EncabezadoSeccion("¿Dónde compras?", Modifier.padding(top = 0.dp))
+                // Al cambiar de central, la barra ya dice "¿Dónde compras?": no se repite.
+                if (onVolver == null) EncabezadoSeccion("¿Dónde compras?", Modifier.padding(top = 0.dp))
                 Text(
                     "Los precios justos se calculan con el mayoreo de la central de abasto que elijas. " +
                         "Escoge la más cercana a donde compras; puedes cambiarla cuando quieras.",
@@ -216,27 +212,22 @@ fun PantallaMercados(
                 )
             }
             item {
-                OutlinedTextField(
-                    value = busqueda,
-                    onValueChange = { busqueda = it },
-                    label = { Text("Buscar ciudad o estado") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (busqueda.isNotEmpty()) {
-                            IconButton(onClick = { busqueda = "" }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "Borrar búsqueda")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = CircleShape,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { teclado?.hide() }),
-                    modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp),
+                CampoBusqueda(
+                    valor = busqueda,
+                    onCambio = { busqueda = it },
+                    texto = "Buscar ciudad o estado",
+                    descripcion = "Buscar ciudad o estado",
+                    modifier = Modifier.padding(16.dp, 8.dp),
                 )
             }
             if (lat != null && busqueda.isBlank()) {
                 item { EncabezadoSeccion("Más cercanos a ti", Modifier.padding(top = 0.dp)) }
+            } else if (actual != null && busqueda.isBlank()) {
+                // La central elegida arriba, sin tener que buscarla en la lista por estado.
+                item(key = "actual") {
+                    EncabezadoSeccion("Tu central actual", Modifier.padding(top = 0.dp))
+                    FilaMercado(actual, null, true) { onElegir(actual.id) }
+                }
             }
             var estadoAnterior: String? = null
             ordenados.forEach { (m, km) ->
@@ -249,7 +240,7 @@ fun PantallaMercados(
             }
             if (ordenados.isEmpty()) {
                 item {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
                         Text(
                             "No hay centrales de abasto que coincidan con \"$busqueda\". " +
                                 "Prueba con el nombre de tu estado o usa tu ubicación para ver las más cercanas.",
@@ -267,7 +258,29 @@ fun PantallaMercados(
 }
 
 @Composable
+private fun Presentacion() {
+    // Primer uso: qué es la app antes de pedir nada.
+    Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(R.drawable.logo_koala),
+            contentDescription = null,
+            modifier = Modifier.size(64.dp),
+        )
+        Spacer(Modifier.width(16.dp))
+        Column {
+            Text("¿A cómo?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+            Text(
+                "Cuánto es justo pagar en el mercado o tianguis, y dónde está la gasolina más barata.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
 private fun FilaMercado(m: Mercado, km: Double?, elegido: Boolean, onClick: () -> Unit) {
+    // En la fila elegida todo el texto usa onSecondaryContainer (contraste AA también en los temas oscuros Plus).
+    val secundario = if (elegido) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     ListItem(
         headlineContent = {
             Text(m.ciudad, fontWeight = if (elegido) FontWeight.Bold else FontWeight.Normal)
@@ -280,7 +293,7 @@ private fun FilaMercado(m: Mercado, km: Double?, elegido: Boolean, onClick: () -
                 Text(
                     if (viejo) "Sin datos desde el ${fechaCorta(fecha)}" else "Datos al ${fechaCorta(fecha)}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (viejo) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (viejo) MaterialTheme.colorScheme.error else secundario,
                 )
             }
         },
@@ -289,12 +302,17 @@ private fun FilaMercado(m: Mercado, km: Double?, elegido: Boolean, onClick: () -
                 if (km != null) Text(formatoKm(km), style = MaterialTheme.typography.labelLarge)
                 if (elegido) {
                     Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }
         },
         colors = if (elegido) {
-            ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ListItemDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                headlineColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                supportingColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                trailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
         } else {
             ListItemDefaults.colors()
         },

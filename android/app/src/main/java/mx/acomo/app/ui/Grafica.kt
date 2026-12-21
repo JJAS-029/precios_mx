@@ -1,5 +1,15 @@
 package mx.acomo.app.ui
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -61,20 +71,26 @@ enum class Periodo(val etiqueta: String, val semanas: Int, val texto: String) {
 }
 
 /** Tarjeta con selector de periodo, resumen de la tendencia y la gráfica. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TarjetaGrafica(producto: Producto, mercado: String) {
     var periodo by rememberSaveable(producto.id) { mutableStateOf(Periodo.TRIMESTRE) }
     val serie = remember(producto, periodo) { producto.serieUltimas(periodo.semanas) }
     Tarjeta {
-        TituloTarjeta("¿Cómo ha cambiado en $mercado?")
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Periodo.entries.forEachIndexed { i, p ->
-                SegmentedButton(
+        TituloTarjeta("Mayoreo: ¿cómo ha cambiado en $mercado?")
+        // Chips con palomita (como en "¿Cuánto te cobran?"): con letra grande bajan de línea en vez de recortarse.
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 8.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Periodo.entries.forEach { p ->
+                FilterChip(
                     selected = p == periodo,
                     onClick = { periodo = p },
-                    shape = SegmentedButtonDefaults.itemShape(i, Periodo.entries.size),
-                    icon = {},
-                ) { Text(p.etiqueta, maxLines = 1, style = MaterialTheme.typography.labelLarge) }
+                    label = { Text(p.etiqueta) },
+                    leadingIcon = if (p == periodo) ({ Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                    modifier = Modifier.semantics { role = Role.RadioButton },
+                )
             }
         }
         if (serie.size >= 2) {

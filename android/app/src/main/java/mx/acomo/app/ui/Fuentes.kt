@@ -76,7 +76,7 @@ fun FuenteSniim(detalle: String, modifier: Modifier = Modifier) {
 
 /** Fila tocable (48 dp o más) que abre un enlace oficial en el navegador. */
 @Composable
-private fun FilaEnlace(titulo: String, detalle: String, url: String) {
+internal fun FilaEnlace(titulo: String, detalle: String, url: String) {
     val abrir = LocalUriHandler.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp)

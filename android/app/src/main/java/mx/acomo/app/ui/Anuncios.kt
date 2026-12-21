@@ -1,5 +1,9 @@
 package mx.acomo.app.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
@@ -46,7 +50,8 @@ fun BannerAnuncio(plus: Boolean, modifier: Modifier = Modifier) {
         Anuncios.iniciar(contexto)
         AdView(contexto).apply {
             adUnitId = BuildConfig.ADMOB_BANNER
-            setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(contexto, ancho))
+            // 16 dp menos: el anuncio va con margen y esquinas, no de borde a borde (en modo oscuro era una franja blanca).
+            setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(contexto, ancho - 16))
             loadAd(AdRequest.Builder().build())
         }
     }
@@ -60,7 +65,12 @@ fun BannerAnuncio(plus: Boolean, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, top = 2.dp),
         )
-        AndroidView({ vista }, Modifier.fillMaxWidth().padding(bottom = 4.dp))
+        AndroidView(
+            { vista },
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
+        )
         HorizontalDivider()
     }
 }

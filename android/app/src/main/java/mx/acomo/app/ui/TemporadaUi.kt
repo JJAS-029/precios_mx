@@ -204,7 +204,7 @@ fun SeccionTemporada(productos: List<Pair<Producto, Double>>, onAbrir: (String) 
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ),
-                modifier = Modifier.widthIn(min = 160.dp, max = 200.dp).semantics(mergeDescendants = true) {},
+                modifier = Modifier.widthIn(min = 160.dp * escalaTarjeta(), max = 200.dp * escalaTarjeta()).semantics(mergeDescendants = true) {},
             ) {
                 Column(Modifier.padding(14.dp)) {
                     InsigniaProducto(p, tamano = 48.dp, fondo = fondoInsignia())

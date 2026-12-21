@@ -1,5 +1,15 @@
 package mx.acomo.app.ui
 
+import androidx.compose.foundation.layout.size
+
+import androidx.compose.ui.semantics.heading
+
+import androidx.compose.foundation.verticalScroll
+
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -23,7 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -82,6 +92,8 @@ fun PantallaMandado(
     articulos: List<ArticuloMandado>,
     productos: List<Producto>,
     mercado: String,
+    /** Fecha (AAAA-MM-DD) de los precios usados en el cálculo. */
+    fechaDatos: String = "",
     listas: List<ListaGuardada>,
     onCambiar: (ArticuloMandado) -> Unit,
     /** Deshacer: vuelve a poner el artículo en su posición. */
@@ -115,7 +127,7 @@ fun PantallaMandado(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Mi mandado") },
+                title = { Text("Mi mandado", modifier = Modifier.semantics { heading() }) },
                 actions = {
                     if (articulos.isNotEmpty()) TextButton(onClick = { confirmarVaciar = true }) { Text("Vaciar") }
                 },
@@ -123,14 +135,17 @@ fun PantallaMandado(
         },
     ) { padding ->
         if (articulos.isEmpty()) {
-            Column(Modifier.padding(padding).fillMaxSize()) {
+            // Con desplazamiento: con varias listas guardadas o letra grande, ya no se aplasta ni se corta.
+            BoxWithConstraints(Modifier.padding(padding).fillMaxSize()) {
+            val alto = maxHeight
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 EstadoVacio(
                     icono = Icons.Outlined.ShoppingCart,
                     titulo = "Tu mandado está vacío",
                     texto = "Toca el carrito junto a un producto para agregarlo y calcular cuánto vas a gastar.",
                     accion = "Agregar productos",
                     onAccion = onAgregarProductos,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.heightIn(min = if (listas.isEmpty()) alto else alto * 0.6f),
                 )
                 if (listas.isNotEmpty()) {
                     EncabezadoSeccion("O usa una de tus listas")
@@ -138,9 +153,10 @@ fun PantallaMandado(
                     Spacer(Modifier.height(16.dp))
                 }
             }
+            }
         } else {
             LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item { TarjetaTotal(p, articulos.size, mercado, onCompartir = {
+                item { TarjetaTotal(p, articulos.size, mercado, fechaDatos, onCompartir = {
                     val envio = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, mandadoTexto(p, mercado))
@@ -153,7 +169,7 @@ fun PantallaMandado(
                 }
                 item {
                     TextButton(onClick = onAgregarProductos, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                         Spacer(Modifier.width(8.dp))
                         Text("Agregar productos")
                     }
@@ -235,7 +251,7 @@ fun PantallaMandado(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun TarjetaTotal(p: mx.acomo.app.data.Presupuesto, n: Int, mercado: String, onCompartir: () -> Unit, onGuardar: () -> Unit) {
+private fun TarjetaTotal(p: mx.acomo.app.data.Presupuesto, n: Int, mercado: String, fechaDatos: String, onCompartir: () -> Unit, onGuardar: () -> Unit) {
     val sobre = MaterialTheme.colorScheme.onPrimaryContainer
     // Botones con el color de texto de la tarjeta: se ven bien en cualquier tema.
     val colores = ButtonDefaults.outlinedButtonColors(contentColor = sobre)
@@ -256,6 +272,13 @@ private fun TarjetaTotal(p: mx.acomo.app.data.Presupuesto, n: Int, mercado: Stri
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            // De dónde y de cuándo son los precios del cálculo.
+            if (mercado.isNotBlank() && fechaDatos.isNotBlank()) {
+                Text(
+                    "Con precios de $mercado del ${mx.acomo.app.data.fechaCorta(fechaDatos)}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             if (p.sinPrecio > 0) {
                 Text(
                     "Atención: ${p.sinPrecio} sin precio en $mercado (no se suman).",
@@ -284,7 +307,7 @@ private fun FilasListas(listas: List<ListaGuardada>, onCargar: (ListaGuardada) -
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { onCargar(l) }) { Text("Usar", Modifier.clearAndSetSemantics { contentDescription = "Usar la lista ${l.nombre}" }) }
                         IconButton(onClick = { onBorrar(l.nombre) }) {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Borrar la lista ${l.nombre}")
+                            Icon(Icons.Outlined.Delete, contentDescription = "Borrar la lista ${l.nombre}")
                         }
                     }
                 },
@@ -309,7 +332,10 @@ private fun FilaMandado(l: LineaMandado, onCambiar: (ArticuloMandado) -> Unit, o
             Text(l.producto?.nombreVisible ?: l.articulo.nombre, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 l.subtotalEstimado?.let { "≈ ${pesosRedondo(it)}" } ?: "Sin precio aquí",
-                modifier = Modifier.semantics { l.subtotalEstimado?.let { contentDescription = "alrededor de ${pesosRedondo(it)}" } },
+                // clearAndSet: antes TalkBack leía "alrededor de $106, ≈ $106".
+                modifier = Modifier.clearAndSetSemantics {
+                    contentDescription = l.subtotalEstimado?.let { "alrededor de ${pesosRedondo(it)}" } ?: "Sin precio aquí"
+                },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (l.subtotalEstimado == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
@@ -339,7 +365,7 @@ fun SelectorCantidad(a: ArticuloMandado, onCambiar: (ArticuloMandado) -> Unit) {
                     else a.copy(kg = menosKg(a.kg).let { if (it < 0.25) 0.0 else it }),
                 )
             }) {
-                if (minimo) Icon(Icons.Filled.Delete, contentDescription = "Quitar $nombre del mandado")
+                if (minimo) Icon(Icons.Outlined.Delete, contentDescription = "Quitar $nombre del mandado")
                 else Icon(Icons.Filled.Remove, contentDescription = "Menos $nombre")
             }
             Text(

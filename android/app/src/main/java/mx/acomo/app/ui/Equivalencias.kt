@@ -37,6 +37,10 @@ import mx.acomo.app.data.nombreVisible
 import mx.acomo.app.data.pesos
 import mx.acomo.app.data.porcentaje
 
+/** ¿Está caro y hay un sustituto que de verdad conviene? (Entonces la tarjeta dice "Está caro, mejor cambia".) */
+fun convieneCambiar(resumen: Resumen, alternativas: List<Alternativa>): Boolean =
+    alternativas.isNotEmpty() && resumen.vsPromedio >= UMBRAL_CARO && alternativas.first().resumen.vsPromedio <= UMBRAL_ALTERNATIVA
+
 /** En el detalle: otros productos que sirven para lo mismo, del más barato al más caro. */
 @Composable
 fun TarjetaAlternativas(
@@ -48,7 +52,7 @@ fun TarjetaAlternativas(
 ) {
     if (alternativas.isEmpty()) return
     val mejor = alternativas.first()
-    val conviene = resumen.vsPromedio >= UMBRAL_CARO && mejor.resumen.vsPromedio <= UMBRAL_ALTERNATIVA
+    val conviene = convieneCambiar(resumen, alternativas)
     // Bajo "Está caro, mejor cambia" solo van sustitutos que de verdad convienen (más baratos que este, contra
     // su promedio y en pesos); los demás se quedan para "También te sirve".
     val mostradas = if (conviene) {
@@ -97,15 +101,18 @@ private fun FilaAlternativa(p: Producto, r: Resumen, motivo: String, onClick: ()
     ) {
         InsigniaProducto(p, tamano = 40.dp)
         Spacer(Modifier.width(12.dp))
+        // El cambio va bajo el nombre (no a la derecha): con letra grande el nombre quedaba en una palabra por línea.
         Column(Modifier.weight(1f)) {
             Text(p.nombreVisible, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(motivo, style = MaterialTheme.typography.labelMedium)
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text("hasta ${mx.acomo.app.data.pesosRedondo(r.actual.frec * mx.acomo.app.data.factorMenudeo(p.categoria))}/kg", fontWeight = FontWeight.Bold)
             VsPromedio(r.vsPromedio)
         }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "hasta ${precioJustoTexto(p, r.actual.frec)}/kg",
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.clearAndSetSemantics { contentDescription = "precio justo hasta ${precioJustoTexto(p, r.actual.frec)} el kilo" },
+        )
     }
 }
 
@@ -128,8 +135,8 @@ fun SeccionCambios(sugerencias: List<SugerenciaCambio>, onAbrir: (String) -> Uni
                         .clickable(onClickLabel = "Ver ${alt.producto.nombreVisible}") { onAbrir(alt.producto.id) }
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                         .clearAndSetSemantics {
-                            contentDescription = "${s.caro.nombreVisible} está caro, a ${pesos(s.resumenCaro.actual.frec)} el kilo. " +
-                                "Mejor ${alt.producto.nombreVisible}, a ${pesos(alt.resumen.actual.frec)} el kilo."
+                            contentDescription = "${s.caro.nombreVisible} está caro, hasta ${precioJustoTexto(s.caro, s.resumenCaro.actual.frec)} el kilo. " +
+                                "Mejor ${alt.producto.nombreVisible}, hasta ${precioJustoTexto(alt.producto, alt.resumen.actual.frec)} el kilo."
                             role = Role.Button
                             onClick(label = "ver ${alt.producto.nombreVisible}") { onAbrir(alt.producto.id); true }
                         },
@@ -139,14 +146,15 @@ fun SeccionCambios(sugerencias: List<SugerenciaCambio>, onAbrir: (String) -> Uni
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "${s.caro.nombreVisible} ${pesos(s.resumenCaro.actual.frec)}/kg",
+                            // Mismo precio que el resto de la pantalla (justo en el puesto), no el de mayoreo.
+                            "${s.caro.nombreVisible} hasta ${precioJustoTexto(s.caro, s.resumenCaro.actual.frec)}/kg",
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         VsPromedio(s.resumenCaro.vsPromedio)
                         Text(
-                            "Mejor: ${alt.producto.nombreVisible} ${pesos(alt.resumen.actual.frec)}/kg",
+                            "Mejor: ${alt.producto.nombreVisible} hasta ${precioJustoTexto(alt.producto, alt.resumen.actual.frec)}/kg",
                             fontWeight = FontWeight.Bold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -184,3 +192,7 @@ private fun VsPromedio(valor: Double) {
         modifier = Modifier.clearAndSetSemantics { contentDescription = hablado },
     )
 }
+
+/** "$106": precio justo en el puesto (mayoreo más el margen de menudeo), redondeado. */
+internal fun precioJustoTexto(p: Producto, mayoreo: Double): String =
+    mx.acomo.app.data.pesosRedondo(mayoreo * mx.acomo.app.data.factorMenudeo(p.categoria))

@@ -111,7 +111,7 @@ fun TarjetaMapa(indice: Indice, productoId: String, mercado: Mercado) {
         TituloTarjeta("En el país")
         Text(
             "Precio típico: ${pesos(pais.tipico)}/kg (la mitad de las centrales de abasto vende más barato y la otra mitad, más caro). " +
-                if (porCentral) "Toca una central en el mapa o en la lista." else "Toca un estado en el mapa o en la lista.",
+                if (porCentral) "Toca una central en el mapa o abre la lista abajo." else "Toca un estado en el mapa o abre la lista abajo.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -299,6 +299,8 @@ private fun comparacion(d: Double): String =
 private fun ListaCentrales(pais: PreciosPais, propia: String, elegida: String?, onElegir: (String) -> Unit) {
     pais.mercados.sortedBy { it.second }.forEach { (m, precio) ->
         val esPropia = m.id == propia
+        // En la fila elegida (fondo secondaryContainer) el texto secundario usa su color "on" para no perder contraste.
+        val secundario = if (m.id == elegida) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .background(if (m.id == elegida) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
@@ -308,15 +310,15 @@ private fun ListaCentrales(pais: PreciosPais, propia: String, elegida: String?, 
         ) {
             Column(Modifier.weight(1f)) {
                 Text(m.ciudad + if (esPropia) " (tu central)" else "", fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.bodyMedium)
-                Text(m.estado, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(m.estado, style = MaterialTheme.typography.labelMedium, color = secundario)
             }
             Text(
                 pais.nivel(precio).texto,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = secundario,
                 modifier = Modifier.padding(end = 8.dp),
             )
-            Text(pesos(precio), fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal)
+            Text("${pesos(precio)}/kg", fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal)
         }
     }
 }
@@ -393,6 +395,7 @@ private fun Leyenda(oscuro: Boolean, sinDatos: Boolean) {
 private fun ListaEstados(pais: PreciosPais, propio: String, elegido: String?, onElegir: (String) -> Unit) {
     pais.estados.values.sortedBy { it.precio }.forEach { e: PrecioEstado ->
         val esPropio = e.estado == propio
+        val secundario = if (e.estado == elegido) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .background(if (e.estado == elegido) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
@@ -409,10 +412,10 @@ private fun ListaEstados(pais: PreciosPais, propio: String, elegido: String?, on
             Text(
                 pais.nivel(e).texto,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = secundario,
                 modifier = Modifier.padding(end = 8.dp),
             )
-            Text(pesos(e.precio), fontWeight = if (esPropio) FontWeight.Bold else FontWeight.Normal)
+            Text("${pesos(e.precio)}/kg", fontWeight = if (esPropio) FontWeight.Bold else FontWeight.Normal)
         }
     }
 }

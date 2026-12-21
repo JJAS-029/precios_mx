@@ -1,5 +1,17 @@
 package mx.acomo.app.ui
 
+import androidx.compose.foundation.layout.Row
+
+import androidx.compose.material3.CardDefaults
+
+import androidx.compose.material3.ListItemDefaults
+
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.ui.semantics.heading
+
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +64,10 @@ import kotlin.math.roundToInt
 fun PantallaMisPrecios(
     registros: List<RegistroPrecio>,
     mercados: Map<String, String>,
+    /** id de la central elegida ahora: si un precio es de otra, la fila dice de cuál. */
+    mercadoActual: String? = null,
+    /** id -> ciudad, para decir "en Toluca" en las filas de otra central. */
+    ciudades: Map<String, String> = emptyMap(),
     onBorrar: (Long) -> Unit,
     onAbrirProducto: (String) -> Unit,
     onVerProductos: () -> Unit,
@@ -63,11 +79,11 @@ fun PantallaMisPrecios(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Mis precios") },
+                title = { Text("Mis precios", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = { BotonVolver(onVolver) },
                 actions = {
                     if (registros.isNotEmpty()) {
-                        TextButton(onClick = { enviarTabla(contexto, registrosCsv(registros, mercados)) }) { Text("Enviar tabla") }
+                        TextButton(onClick = { enviarTabla(contexto, registrosCsv(registros, mercados)) }) { Text("Enviar mis precios") }
                     }
                 },
             )
@@ -94,14 +110,26 @@ fun PantallaMisPrecios(
                     headlineContent = { Text(r.producto, maxLines = 2) },
                     supportingContent = {
                         val lugar = if (r.lugar.isBlank()) "" else " · ${r.lugar}"
-                        Text("${veredicto(r.semaforo, r.factor)} · ${fechaCorta(r.fecha)}$lugar\nMayoreo ${pesos(r.mayoreo)} · ${sobreMayoreo(r.factor)}")
+                        // Si el precio se comparó con otra central (la persona cambió de ciudad), se dice cuál.
+                        val otra = if (mercadoActual != null && r.mercado != mercadoActual) ciudades[r.mercado]?.let { " en $it" }.orEmpty() else ""
+                        Column {
+                            Text("${veredicto(r.semaforo, r.factor)} · ${fechaCorta(r.fecha)}$lugar")
+                            Text("Mayoreo$otra ${pesos(r.mayoreo)} el kilo · ${sobreMayoreo(r.factor)}", style = MaterialTheme.typography.bodySmall)
+                        }
                     },
+                    // Precio y borrar en una fila (antes el bote quedaba suelto debajo del precio).
                     trailingContent = {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("${pesos(r.precio)}/kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${pesos(r.precio)}/kg",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clearAndSetSemantics { contentDescription = "pagaste ${pesos(r.precio)} el kilo" },
+                            )
                             IconButton(onClick = { aBorrar = r }) { Icon(Icons.Outlined.Delete, contentDescription = "Borrar precio de ${r.producto}") }
                         }
                     },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.clickable(onClickLabel = "Ver precio de hoy") { onAbrirProducto(r.productoId) },
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
@@ -125,15 +153,27 @@ fun PantallaMisPrecios(
 @Composable
 private fun Resumen(registros: List<RegistroPrecio>) {
     val promedio = registros.map { it.factor }.average()
-    Card(Modifier.fillMaxWidth().padding(16.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val justos = registros.count { it.semaforo == Semaforo.VERDE }
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 if (registros.size == 1) "1 precio guardado" else "${registros.size} precios guardados",
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { heading() },
             )
-            Text("En promedio pagas ${sobreMayoreo(promedio)}.")
+            // Primero si fue justo; luego la comparación con el mayoreo (pagar más que el mayoreo es normal).
             Text(
-                "Con \"Enviar tabla\" nos mandas estos precios por correo (a ${CORREO_APP}). Nos ayudan a ajustar el " +
+                (if (registros.size == 1) (if (justos == 1) "Fue un precio justo" else "No fue un precio justo")
+                else "$justos de ${registros.size} fueron precios justos") +
+                    ". En promedio, ${sobreMayoreo(promedio)} (normal en el puesto).",
+            )
+            Text(
+                "Con \"Enviar mis precios\" nos mandas estos precios por correo (a ${CORREO_APP}). Nos ayudan a ajustar el " +
                     "semáforo con precios reales. No se envía nada más.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

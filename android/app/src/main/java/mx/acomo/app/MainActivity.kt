@@ -34,6 +34,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -103,7 +105,7 @@ private enum class Pestana(val nombre: String, val icono: ImageVector, val icono
     GASOLINA("Gasolina", Icons.Outlined.LocalGasStation, Icons.Filled.LocalGasStation),
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DetalleNoDisponible(cargando: Boolean, onVolver: () -> Unit, onCambiarMercado: () -> Unit) {
     Scaffold(topBar = { androidx.compose.material3.TopAppBar(title = { Text("Producto") }, navigationIcon = { BotonVolver(onVolver) }) }) { p ->
@@ -113,7 +115,7 @@ private fun DetalleNoDisponible(cargando: Boolean, onVolver: () -> Unit, onCambi
                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
             ) {
-                androidx.compose.material3.CircularProgressIndicator()
+                androidx.compose.material3.LoadingIndicator(Modifier.size(56.dp))
                 Text("Cargando precios…", modifier = Modifier.padding(top = 16.dp))
             }
         } else {
@@ -166,6 +168,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
     fun irA(p: Pestana) { pila.clear(); pestana = p }
     val arriba = pila.lastOrNull()
     var gasEnMapa by remember { mutableStateOf(false) }
+    // Un "Deshacer" pertenece a la pantalla donde se hizo la acción: al cambiar de pantalla se descarta.
+    LaunchedEffect(arriba, pestana) { avisosHost.currentSnackbarData?.dismiss() }
 
     BackHandler(enabled = pila.isNotEmpty() || pestana != Pestana.PRECIOS) {
         if (pila.isNotEmpty()) pila.removeAt(pila.lastIndex) else pestana = Pestana.PRECIOS
@@ -181,7 +185,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                 indice = indice,
                 seleccionado = estado.mercado,
                 error = estado.error,
-                onElegir = { id -> vm.elegirMercado(id); pila.clear() },
+                // Si se llegó desde un producto sin precio en la central, se vuelve a ese producto con la central nueva.
+                onElegir = { id -> vm.elegirMercado(id); if (pila.size > 1) pila.removeAt(pila.lastIndex) else pila.clear() },
                 onVolver = if (estado.mercado == null) null else ({ pila.removeAt(pila.lastIndex) }),
                 onReintentar = vm::actualizar,
             )
@@ -189,7 +194,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
         }
 
         Scaffold(
-            snackbarHost = { SnackbarHost(avisosHost) },
+            // imePadding: con el teclado abierto (buscando) el "Deshacer" quedaba tapado.
+            snackbarHost = { SnackbarHost(avisosHost, Modifier.imePadding()) },
             bottomBar = {
                 if (arriba == null) {
                     Column {
@@ -237,6 +243,7 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                                 onGuardarPrecio = { precio, mayoreo, lugar -> vm.guardarPrecio(producto, precio, mayoreo, lugar) },
                                 onDeshacerGuardado = vm::deshacerUltimoRegistro,
                                 onVerMisPrecios = { abrir("misprecios") },
+                                hayMisPrecios = estado.registros.isNotEmpty(),
                                 alternativas = remember(producto, estado.datosActuales) {
                                     alternativas(producto, estado.datosActuales?.productos.orEmpty())
                                 },
@@ -276,6 +283,7 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                             seguidos = estado.seguidos,
                             onAvisos = vm::cambiarAvisos,
                             onDejarDeSeguir = vm::dejarDeSeguir,
+                            onAbrirProducto = { abrir(DETALLE + it) },
                             onVolverASeguir = vm::volverASeguir,
                             avisosTemporada = estado.avisosTemporada,
                             onAvisosTemporada = vm::cambiarAvisosTemporada,
@@ -289,6 +297,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                     arriba == "misprecios" -> PantallaMisPrecios(
                         registros = estado.registros,
                         mercados = indice?.mercados.orEmpty().associate { it.id to "${it.nombre}, ${it.ciudad}" },
+                        mercadoActual = estado.mercado,
+                        ciudades = indice?.mercados.orEmpty().associate { it.id to it.ciudad },
                         onBorrar = vm::borrarRegistro,
                         onAbrirProducto = { abrir(DETALLE + it) },
                         onVerProductos = { irA(Pestana.PRECIOS) },
@@ -305,11 +315,13 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                                 onAbrirAjustes = { abrir("ajustes") },
                                 onAgregarMandado = { p -> vm.ponerEnMandado(p, articuloNuevo(p)) },
                                 onQuitarMandado = { p -> vm.ponerEnMandado(p, null) },
+                                onRestaurarMandado = vm::restaurarArticulo,
                             )
                             Pestana.MANDADO -> PantallaMandado(
                                 articulos = estado.mandado,
                                 productos = estado.datosActuales?.productos.orEmpty(),
                                 mercado = mercado?.ciudad.orEmpty(),
+                                fechaDatos = estado.datosActuales?.fechaDatos.orEmpty(),
                                 listas = estado.listas,
                                 onCambiar = vm::cambiarArticulo,
                                 onRestaurar = vm::restaurarArticulo,
@@ -328,6 +340,7 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                                 favoritas = estado.gasolinerasFavoritas,
                                 onFavorita = vm::cambiarGasolineraFavorita,
                                 onCargar = { vm.cargarGasolina(forzar = estado.errorGasolina != null) },
+                                onRecargar = { vm.cargarGasolina(forzar = true) },
                                 onVistaMapa = { gasEnMapa = it },
                             )
                         }

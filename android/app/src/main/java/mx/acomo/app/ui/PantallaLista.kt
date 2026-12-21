@@ -1,6 +1,20 @@
 package mx.acomo.app.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import kotlinx.coroutines.launch
+import mx.acomo.app.data.ArticuloMandado
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +124,7 @@ fun PantallaLista(
     onAbrirAjustes: () -> Unit,
     onAgregarMandado: (Producto) -> Unit,
     onQuitarMandado: (Producto) -> Unit,
+    onRestaurarMandado: (ArticuloMandado, Int) -> Unit,
 ) {
     var busqueda by rememberSaveable { mutableStateOf("") }
     var filtro by rememberSaveable { mutableStateOf(Filtro.TODOS) }
@@ -118,6 +133,18 @@ fun PantallaLista(
     val avisos = LocalAvisos.current
     val datos = estado.datosActuales
     val enMandado = remember(estado.mandado) { estado.mandado.map { it.productoId }.toSet() }
+    val listaEstado = rememberLazyListState()
+    val alcance = rememberCoroutineScope()
+    // Al cambiar la búsqueda o el filtro, la lista vuelve arriba para ver el conteo y los primeros resultados.
+    fun alInicio() { alcance.launch { listaEstado.scrollToItem(0) } }
+    // "Actualizar precios" del menú: al terminar sin error se confirma (si no, parecía que no pasaba nada).
+    var pidioActualizar by remember { mutableStateOf(false) }
+    LaunchedEffect(estado.cargando) {
+        if (!estado.cargando && pidioActualizar) {
+            pidioActualizar = false
+            if (estado.error == null) avisos.mostrar("Precios al día.", null, null)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -129,7 +156,7 @@ fun PantallaLista(
                         modifier = Modifier.padding(start = 12.dp, end = 8.dp).size(40.dp),
                     )
                 },
-                title = { Text("¿A cómo?", fontWeight = FontWeight.Bold, maxLines = 1) },
+                title = { Text("¿A cómo?", fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.semantics { heading() }) },
                 actions = {
                     IconButton(onClick = onAbrirAjustes) { Icon(Icons.Outlined.Settings, contentDescription = "Ajustes") }
                     Box {
@@ -143,7 +170,7 @@ fun PantallaLista(
                             DropdownMenuItem(
                                 text = { Text("Actualizar precios") },
                                 leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
-                                onClick = { menu = false; onActualizar() },
+                                onClick = { menu = false; pidioActualizar = true; onActualizar() },
                             )
                         }
                     }
@@ -178,8 +205,13 @@ fun PantallaLista(
         // Tocar el carrito agrega; tocar la palomita lo quita. Las dos con "Deshacer" por si fue sin querer.
         val agregar = { p: Producto ->
             if (p.id in enMandado) {
+                // Deshacer devuelve la misma cantidad y lugar que tenía (p. ej. 2.5 kg), no la cantidad inicial.
+                val i = estado.mandado.indexOfFirst { it.productoId == p.id }
+                val antes = estado.mandado.getOrNull(i)
                 onQuitarMandado(p)
-                avisos.mostrar("Quitaste ${p.nombreVisible.lowercase()} del mandado.", "Deshacer") { onAgregarMandado(p) }
+                avisos.mostrar("Quitaste ${p.nombreVisible.lowercase()} del mandado.", "Deshacer") {
+                    if (antes != null) onRestaurarMandado(antes, i) else onAgregarMandado(p)
+                }
             } else {
                 onAgregarMandado(p)
                 avisos.mostrar("Agregaste ${p.nombreVisible.lowercase()} al mandado.", "Deshacer") { onQuitarMandado(p) }
@@ -195,36 +227,31 @@ fun PantallaLista(
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
           // Buscador y filtros fijos arriba: al bajar por la lista siguen a la mano (uso con una sola mano en el mercado).
-          Column(Modifier.fillMaxSize()) {
+          // imePadding: con el teclado abierto se puede llegar al último resultado.
+          Column(Modifier.fillMaxSize().imePadding()) {
             Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-                TextField(
-                    value = busqueda,
-                    onValueChange = { busqueda = it },
-                    placeholder = { Text("Buscar producto: jitomate, limón…") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (busqueda.isNotEmpty()) {
-                            IconButton(onClick = { busqueda = "" }) { Icon(Icons.Filled.Close, contentDescription = "Borrar búsqueda") }
-                        }
+                CampoBusqueda(
+                    valor = busqueda,
+                    onCambio = {
+                        // Al empezar a escribir se busca en todas las categorías: con "Frutas" activo, "jitomate" no salía.
+                        if (busqueda.isBlank() && it.isNotBlank()) filtro = Filtro.TODOS
+                        busqueda = it
+                        alInicio()
                     },
-                    singleLine = true,
-                    shape = CircleShape,
-                    colors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { teclado?.hide() }),
-                    modifier = Modifier.fillMaxWidth().padding(16.dp, 4.dp, 16.dp, 4.dp)
-                        .semantics { contentDescription = "Buscar producto" },
+                    texto = "Buscar producto: jitomate, limón…",
+                    descripcion = "Buscar producto",
+                    modifier = Modifier.padding(16.dp, 4.dp, 16.dp, 4.dp),
                 )
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.selectableGroup(),
+                ) {
                     items(Filtro.entries.toList()) { f ->
                         FilterChip(
                             selected = f == filtro,
-                            onClick = { filtro = f },
+                            onClick = { filtro = f; alInicio() },
+                            modifier = Modifier.semantics { role = Role.RadioButton },
                             label = { Text(f.nombre) },
                             leadingIcon = if (f == filtro) ({ Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
                         )
@@ -232,14 +259,17 @@ fun PantallaLista(
                 }
                 HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item {
-                    BotonMercado(estado.mercadoActual, onCambiarMercado, Modifier.padding(top = 4.dp))
-                    LineaActualizacion(
-                        ultimaFecha = datos.fechaDatos,
-                        revisado = estado.indice?.generado,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
-                    )
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listaEstado, contentPadding = PaddingValues(bottom = 24.dp)) {
+                // Al buscar o filtrar, los resultados van primero (con el teclado abierto solo cabía uno).
+                if (portada) {
+                    item {
+                        BotonMercado(estado.mercadoActual, onCambiarMercado, Modifier.padding(top = 4.dp))
+                        LineaActualizacion(
+                            ultimaFecha = datos.fechaDatos,
+                            revisado = estado.indice?.generado,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
+                        )
+                    }
                 }
                 estado.error?.let { msg -> item { Aviso(msg, onActualizar) } }
 
@@ -272,8 +302,8 @@ fun PantallaLista(
                         },
                         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    // Las filas muestran mayoreo; se dice aquí para que no se confunda con el precio del puesto.
-                    Text(
+                    // Qué es "hasta" y qué es el mayoreo; al buscar se omite para dejar lugar a los resultados.
+                    if (portada) Text(
                         "\"Hasta\": lo justo por kilo en mercado o tianguis. Abajo, el mayoreo de la central y su cambio " +
                             "contra la semana pasada.",
                         style = MaterialTheme.typography.bodySmall,
@@ -285,13 +315,22 @@ fun PantallaLista(
 
                 if (filtrados.isEmpty()) {
                     item {
+                        val ciudad = estado.mercadoActual?.ciudad.orEmpty()
+                        val conFiltro = busqueda.isNotBlank() && filtro != Filtro.TODOS
                         Column(Modifier.padding(16.dp)) {
                             Text(
-                                if (busqueda.isNotBlank()) "No encontramos \"$busqueda\" en ${estado.mercadoActual?.ciudad.orEmpty()}."
-                                else "No hay productos de ${filtro.nombre.lowercase()} en ${estado.mercadoActual?.ciudad.orEmpty()} esta semana.",
+                                when {
+                                    conFiltro -> "No encontramos \"$busqueda\" en ${filtro.nombre.lowercase()}."
+                                    busqueda.isNotBlank() -> "No encontramos \"$busqueda\" en $ciudad."
+                                    else -> "No hay productos de ${filtro.nombre.lowercase()} en $ciudad esta semana."
+                                },
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            TextButton(onClick = { busqueda = ""; filtro = Filtro.TODOS }) { Text("Ver todos los productos") }
+                            if (conFiltro) {
+                                TextButton(onClick = { filtro = Filtro.TODOS }) { Text("Buscar \"$busqueda\" en todos") }
+                            } else {
+                                TextButton(onClick = { busqueda = ""; filtro = Filtro.TODOS }) { Text("Ver todos los productos") }
+                            }
                         }
                     }
                 }
@@ -306,12 +345,16 @@ fun PantallaLista(
 /** Precio justo en el puesto (lo que la persona necesita en el mercado): mayoreo más el margen de menudeo. */
 private fun precioJusto(p: Producto, mayoreo: Double): Double = mayoreo * factorMenudeo(p.categoria)
 
+/** Factor de ancho de las tarjetas de carrusel según la letra del sistema (1 a 1.4). */
+@Composable
+internal fun escalaTarjeta(): Float = LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
+
 private fun descripcionPrecio(p: Producto, precio: Double, vsPromedio: Double?): String = buildString {
     append(p.nombreVisible).append(", precio justo hasta ").append(pesosRedondo(precioJusto(p, precio))).append(" el kilo")
     append(", mayoreo ").append(pesos(precio))
     vsPromedio?.let {
         val r = it.roundToInt()
-        if (r != 0) append(", ${abs(r)} por ciento ${if (r < 0) "abajo" else "arriba"} de su promedio")
+        if (r != 0) append(", ${abs(r)} por ciento ${if (r < 0) "abajo" else "arriba"} de lo normal")
     }
 }
 
@@ -324,8 +367,13 @@ private fun TarjetaBarato(p: Producto, r: Resumen, onClick: () -> Unit) {
             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         ),
-        modifier = Modifier.widthIn(min = 160.dp, max = 200.dp)
-            .clearAndSetSemantics { contentDescription = descripcionPrecio(p, r.actual.frec, r.vsPromedio) },
+        // Con letra grande la tarjeta crece (hasta 280 dp) para que "hasta $106/kg" no se parta.
+        modifier = Modifier.widthIn(min = 160.dp * escalaTarjeta(), max = 200.dp * escalaTarjeta())
+            .clearAndSetSemantics {
+                contentDescription = descripcionPrecio(p, r.actual.frec, r.vsPromedio)
+                role = Role.Button
+                onClick(label = "Ver precio") { onClick(); true }
+            },
     ) {
         Column(Modifier.padding(14.dp)) {
             InsigniaProducto(p, tamano = 48.dp, fondo = fondoInsignia())
@@ -340,11 +388,12 @@ private fun TarjetaBarato(p: Producto, r: Resumen, onClick: () -> Unit) {
             )
             Text("hasta ${pesosRedondo(precioJusto(p, r.actual.frec))}/kg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
             Text("mayoreo ${pesos(r.actual.frec)}", style = MaterialTheme.typography.labelMedium)
-            Text("${porcentaje(r.vsPromedio)} contra su promedio", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text("${abs(r.vsPromedio).roundToInt()}% abajo de lo normal", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilaProducto(
     p: Producto,
@@ -361,8 +410,13 @@ private fun FilaProducto(
             Column {
                 Text("${categoriaVisible(p)}$calidad")
                 // Mayoreo y su cambio: dato secundario (TalkBack lo lee junto al precio, a la derecha).
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clearAndSetSemantics {}) {
-                    Text("mayoreo ${pesos(r.actual.frec)} ", style = MaterialTheme.typography.labelMedium)
+                // FlowRow: con letra grande "▲ +13%" baja completo en vez de partirse.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clearAndSetSemantics {},
+                ) {
+                    Text("mayoreo ${pesos(r.actual.frec)}", style = MaterialTheme.typography.labelMedium)
                     Cambio(r.cambioSemanal)
                 }
             }
@@ -404,7 +458,10 @@ private fun Aviso(texto: String, onReintentar: () -> Unit) {
     ) {
         Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(texto, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = onReintentar) { Text("Reintentar") }
+            TextButton(
+                onClick = onReintentar,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+            ) { Text("Reintentar", fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -415,7 +472,7 @@ private fun SinDatos(estado: EstadoUi, onReintentar: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (estado.cargando) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                LoadingIndicator(Modifier.size(64.dp))
+                LoadingIndicator(Modifier.size(56.dp))
                 Text(
                     "Descargando los precios de esta semana…",
                     modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -423,14 +480,14 @@ private fun SinDatos(estado: EstadoUi, onReintentar: () -> Unit) {
                 )
             }
         } else {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(32.dp),
-            ) {
-                Text(estado.error ?: "Sin datos", style = MaterialTheme.typography.bodyLarge)
-                Button(onClick = onReintentar, shapes = ButtonDefaults.shapes()) { Text("Reintentar") }
-            }
+            EstadoVacio(
+                icono = Icons.Outlined.CloudOff,
+                titulo = "Sin precios",
+                texto = (estado.error ?: "No se pudieron descargar los precios.") +
+                    "\nLa primera vez se necesita internet; después funciona sin conexión.",
+                accion = "Reintentar",
+                onAccion = onReintentar,
+            )
         }
     }
 }

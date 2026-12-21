@@ -15,7 +15,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -60,6 +69,42 @@ import mx.acomo.app.ui.theme.ColorSube
 import mx.acomo.app.ui.theme.fondoOscuro
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/**
+ * Buscador de toda la app (Precios y Elegir mercado): cápsula rellena con borde visible (contraste ≥ 3:1) que se
+ * vuelve del color principal y más grueso al enfocarse, y botón para borrar.
+ */
+@Composable
+fun CampoBusqueda(
+    valor: String,
+    onCambio: (String) -> Unit,
+    texto: String,
+    descripcion: String,
+    modifier: Modifier = Modifier,
+) {
+    val teclado = LocalSoftwareKeyboardController.current
+    OutlinedTextField(
+        value = valor,
+        onValueChange = onCambio,
+        placeholder = { Text(texto, maxLines = 1) },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+            if (valor.isNotEmpty()) {
+                IconButton(onClick = { onCambio("") }) { Icon(Icons.Filled.Close, contentDescription = "Borrar búsqueda") }
+            }
+        },
+        singleLine = true,
+        shape = CircleShape,
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { teclado?.hide() }),
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = descripcion },
+    )
+}
 
 // ------------------------------------------------------------------ avisos (Snackbar)
 
@@ -233,10 +278,13 @@ fun LineaActualizacion(ultimaFecha: String, revisado: String?, modifier: Modifie
     )
 }
 
-/** Fondo de las insignias: claro en modo claro y un gris oscuro (no negro) en modo oscuro. */
+/**
+ * Fondo de las insignias: claro en modo claro; en modo oscuro un tono claro atenuado, para que los emoji oscuros
+ * (pepino, uva) conserven su silueta sobre las tarjetas de color.
+ */
 @Composable
 fun fondoInsignia(): Color =
-    if (fondoOscuro()) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLowest
+    if (fondoOscuro()) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f) else MaterialTheme.colorScheme.surfaceContainerLowest
 
 /** Emoji del producto dentro de una forma expresiva. Es decorativo: TalkBack no lo lee. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -286,7 +334,8 @@ fun Cambio(valor: Double?, modifier: Modifier = Modifier, contra: String = "cont
     }
     val sufijo = if (mostrarContra) " $contra" else ""
     Text(
-        text = (if (flecha == "=") "= sin cambio" else "$flecha ${porcentaje(valor)}") + sufijo,
+        // Espacio irrompible: la flecha nunca queda sola en una línea.
+        text = (if (flecha == "=") "= sin cambio" else "$flecha ${porcentaje(valor)}") + sufijo,
         color = color,
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,

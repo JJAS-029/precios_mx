@@ -98,6 +98,18 @@ import mx.acomo.app.data.nombreVisible
 import mx.acomo.app.data.pesoPieza
 import mx.acomo.app.data.pesos
 import mx.acomo.app.data.pesosRedondo
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import mx.acomo.app.data.porcentaje
 import mx.acomo.app.data.regionReferencia
 import mx.acomo.app.data.resumen
@@ -118,6 +130,8 @@ fun PantallaDetalle(
     onGuardarPrecio: (precio: Double, mayoreo: Double, lugar: String) -> Unit,
     onDeshacerGuardado: () -> Unit,
     onVerMisPrecios: () -> Unit,
+    /** ¿Hay precios guardados? Muestra "Ver mis precios" sin tener que guardar uno nuevo. */
+    hayMisPrecios: Boolean,
     /** Sustitutos en el mismo mercado (ver [mx.acomo.app.data.alternativas]). */
     alternativas: List<Alternativa>,
     onAbrirProducto: (String) -> Unit,
@@ -138,12 +152,15 @@ fun PantallaDetalle(
 ) {
     val avisos = LocalAvisos.current
     var masDatos by rememberSaveable(producto.id) { mutableStateOf(false) }
+    val desplazamiento = rememberScrollState()
+    val alcance = rememberCoroutineScope()
+    val inicioMasDatos = remember { BringIntoViewRequester() }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text(producto.nombreVisible, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(producto.nombreVisible, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                         Text(
                             "${mercado.nombre}, ${mercado.ciudad}",
                             style = MaterialTheme.typography.bodySmall,
@@ -174,7 +191,8 @@ fun PantallaDetalle(
         },
     ) { padding ->
         Column(
-            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()),
+            // imePadding: con el teclado abierto se puede desplazar hasta el resultado del semáforo.
+            Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(desplazamiento),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val r = producto.resumen()
@@ -186,11 +204,14 @@ fun PantallaDetalle(
             // ----- lo que se necesita en el puesto: precio, referencia y semáforo
             TarjetaPrecio(producto, r.actual.frec, r.actual.min, r.actual.max, r.cambioSemanal, r.promedio8, r.vsPromedio,
                 r.actual.semana, fechaDatos)
-            TarjetaSemaforo(producto, r.actual.frec, ultimoLugar, onDeshacerGuardado, onVerMisPrecios) { precio, lugar ->
+            TarjetaSemaforo(producto, r.actual.frec, ultimoLugar, onDeshacerGuardado, onVerMisPrecios, hayMisPrecios) { precio, lugar ->
                 onGuardarPrecio(precio, r.actual.frec, lugar)
             }
+            // Si está caro y hay algo mejor, eso va antes que el mandado: es lo que cambia la compra.
+            val caro = convieneCambiar(r, alternativas)
+            if (caro) TarjetaAlternativas(producto, r, alternativas, onAbrirProducto)
             TarjetaCompra(producto, enMandado, onPonerEnMandado, onAbrirMandado, seguido, onSeguir)
-            TarjetaAlternativas(producto, r, alternativas, onAbrirProducto)
+            if (!caro) TarjetaAlternativas(producto, r, alternativas, onAbrirProducto)
 
             // ----- análisis, plegado para no estorbar
             Card(
@@ -200,7 +221,11 @@ fun PantallaDetalle(
             ) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .clickable(role = Role.Button, onClickLabel = if (masDatos) "Ocultar" else "Mostrar") { masDatos = !masDatos }
+                        .clickable(role = Role.Button, onClickLabel = if (masDatos) "Ocultar" else "Mostrar") {
+                            masDatos = !masDatos
+                            // Al abrir, se desplaza al inicio del análisis (si no, apenas se notaba que se abrió).
+                            if (masDatos) alcance.launch { delay(320); inicioMasDatos.bringIntoView() }
+                        }
                         .padding(horizontal = 20.dp, vertical = 12.dp)
                         .semantics(mergeDescendants = true) { stateDescription = if (masDatos) "Abierto" else "Cerrado" },
                     verticalAlignment = Alignment.CenterVertically,
@@ -222,14 +247,14 @@ fun PantallaDetalle(
                 }
             }
             AnimatedVisibility(masDatos) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.bringIntoViewRequester(inicioMasDatos)) {
                     // Detalle del mayoreo que antes saturaba la tarjeta principal.
                     Tarjeta {
                         TituloTarjeta("Mayoreo esta semana")
                         if (r.actual.min != null && r.actual.max != null && r.actual.min != r.actual.max) {
-                            Text("Rango: ${pesos(r.actual.min)} – ${pesos(r.actual.max)} el kilo", modifier = Modifier.padding(top = 4.dp))
+                            Text("Se vendió entre ${pesos(r.actual.min)} y ${pesos(r.actual.max)} el kilo.", modifier = Modifier.padding(top = 4.dp))
                         }
-                        Text("Promedio de 8 semanas: ${pesos(r.promedio8)} (hoy ${porcentaje(r.vsPromedio)} contra ese promedio)")
+                        Text("Lo normal (promedio de 8 semanas): ${pesos(r.promedio8)} el kilo; hoy está ${porcentaje(r.vsPromedio)} contra eso.")
                     }
                     TarjetaGrafica(producto, producto.regionReferencia ?: mercado.ciudad)
                     temporada?.let { TarjetaTemporada(it, aniosTemporada) }
@@ -330,8 +355,8 @@ private fun TarjetaPrecio(
                 Text(
                     "El precio de mayoreo es lo que se paga por kilo en la central de abasto, según los datos oficiales " +
                         "del gobierno (SNIIM). En el mercado o tianguis es normal pagar más por el transporte, la merma y la " +
-                        "venta al menudeo. Tomamos como justo hasta un $margen % más que el mayoreo: ${pesos(mayoreo)} → " +
-                        "${pesos(referencia)}. Es un estimado; puede variar según el puesto y la calidad.",
+                        "venta al menudeo. Tomamos como justo hasta un $margen % más que el mayoreo: de ${pesos(mayoreo)} " +
+                        "a ${pesos(referencia)} el kilo. Es un estimado; puede variar según el puesto y la calidad.",
                 )
             },
             confirmButton = { TextButton(onClick = { explicar = false }) { Text("Entendido") } },
@@ -354,6 +379,7 @@ private fun TarjetaSemaforo(
     ultimoLugar: String,
     onDeshacer: () -> Unit,
     onVerMisPrecios: () -> Unit,
+    hayMisPrecios: Boolean,
     onGuardar: (precioKg: Double, lugar: String) -> Unit,
 ) {
     val avisos = LocalAvisos.current
@@ -374,7 +400,16 @@ private fun TarjetaSemaforo(
         }
     }
     val ev = precioKg?.let { evaluarPrecio(it, mayoreo, producto.categoria) }
-    val sospechoso = ev != null && (ev.diferencia > 300 || precioKg < mayoreo * 0.3)
+    val muyAlto = ev != null && ev.diferencia > 300
+    val muyBajo = precioKg != null && precioKg < mayoreo * 0.3
+    // Un número que parece mal escrito (faltó o sobró un dígito) no muestra verde/rojo hasta que se confirme:
+    // a pleno sol, el color grande dominaba sobre el aviso pequeño.
+    var confirmado by rememberSaveable(producto.id) { mutableStateOf("") }
+    val sospechoso = (muyAlto || muyBajo) && confirmado != "$texto|$unidad"
+    val resultado = remember { BringIntoViewRequester() }
+    LaunchedEffect(texto, unidad) {
+        if (precioKg != null) { delay(150); resultado.bringIntoView() }
+    }
 
     Tarjeta {
         TituloTarjeta("¿Cuánto te cobran?")
@@ -402,8 +437,7 @@ private fun TarjetaSemaforo(
                 if (texto.isNotEmpty()) IconButton(onClick = { texto = "" }) { Icon(Icons.Filled.Close, contentDescription = "Borrar precio") }
             },
             supportingText = when {
-                sospechoso -> ({ Text("¿Seguro? El precio parece muy alto o muy bajo; revisa el número (así no se puede guardar).") })
-                porPieza && precioKg != null -> ({ Text("Equivale a ${pesos(precioKg)}/kg (pieza de ≈ ${((peso ?: 0.0) * 1000).roundToInt()} g)") })
+                porPieza && precioKg != null -> ({ Text("Equivale a ${pesos(precioKg)}/kg (pieza de unos ${((peso ?: 0.0) * 1000).roundToInt()} g)") })
                 unidad != UnidadCobro.KILO && precioKg != null -> ({ Text("Equivale a ${pesos(precioKg)}/kg") })
                 else -> null
             },
@@ -411,9 +445,34 @@ private fun TarjetaSemaforo(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { teclado?.hide() }),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).semantics {
+                if (sospechoso) error(if (muyAlto) "El precio parece muy alto" else "El precio parece muy bajo")
+            },
         )
-        if (ev != null && precioKg != null) {
+        if (sospechoso && precioKg != null) {
+            val justo = pesosRedondo(mayoreo * factorMenudeo(producto.categoria))
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).bringIntoViewRequester(resultado)
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Revisa el número", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (muyAlto) "¿Seguro que son ${pesos(precioKg)} el kilo? Lo justo es hasta $justo; revisa si faltó un punto."
+                        else "${pesos(precioKg)} el kilo parece muy bajo (el mayoreo es ${pesos(mayoreo)}); revisa si faltó un número.",
+                    )
+                    TextButton(
+                        onClick = { confirmado = "$texto|$unidad" },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                    ) { Text("Sí, es correcto", fontWeight = FontWeight.Bold) }
+                }
+            }
+        } else if (ev != null && precioKg != null) {
             val (color, titulo, detalle) = when (ev.semaforo) {
                 Semaforo.VERDE -> if (precioKg < mayoreo) {
                     Triple(ColoresSemaforo.verde, "Muy barato", "Está debajo del precio de mayoreo: revisa la calidad y el peso.")
@@ -425,7 +484,7 @@ private fun TarjetaSemaforo(
             }
             Card(
                 colors = CardDefaults.cardColors(containerColor = color),
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).bringIntoViewRequester(resultado)
                     // TalkBack anuncia el resultado en cuanto aparece o cambia.
                     .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             ) {
@@ -435,8 +494,15 @@ private fun TarjetaSemaforo(
                     Text(detalle, color = textoSemaforo)
                 }
             }
+            // En la misma unidad en que cobran: "por ½ kg, lo justo es hasta $53" (sin hacer la división en el puesto).
             Text(
-                "Precio justo en el puesto: hasta ${pesosRedondo(ev.referencia)}/kg (mayoreo ${pesos(mayoreo)} más lo que suele cobrar quien vende al menudeo).",
+                when (unidad) {
+                    UnidadCobro.MEDIO, UnidadCobro.CUARTO ->
+                        "${unidad.nombre}, lo justo es hasta ${pesosRedondo(ev.referencia * unidad.kg)} (hasta ${pesosRedondo(ev.referencia)} el kilo)."
+                    UnidadCobro.PIEZA -> if (peso != null) "Por pieza, lo justo es hasta ${pesosRedondo(ev.referencia * peso)} (hasta ${pesosRedondo(ev.referencia)} el kilo)."
+                        else "Lo justo es hasta ${pesosRedondo(ev.referencia)} el kilo."
+                    UnidadCobro.KILO -> "Lo justo es hasta ${pesosRedondo(ev.referencia)} el kilo: el mayoreo (${pesos(mayoreo)}) más lo que suele cobrar quien vende al menudeo."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
@@ -448,6 +514,9 @@ private fun TarjetaSemaforo(
                 onValueChange = { lugar = it.take(60) },
                 label = { Text("¿Dónde? (opcional)") },
                 placeholder = { Text("Tianguis, mercado, recaudería…") },
+                trailingIcon = {
+                    if (lugar.isNotEmpty()) IconButton(onClick = { lugar = "" }) { Icon(Icons.Filled.Close, contentDescription = "Borrar lugar") }
+                },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
@@ -482,6 +551,11 @@ private fun TarjetaSemaforo(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
+        }
+        if (hayMisPrecios && guardado == null && texto.isEmpty()) {
+            TextButton(onClick = onVerMisPrecios, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
+                Text("Ver mis precios anotados")
+            }
         }
     }
 }
@@ -523,7 +597,7 @@ private fun TarjetaCompra(
                 }
                 Spacer(Modifier.width(12.dp))
                 FilledTonalButton(onClick = { onPoner(articuloNuevo(producto)) }, shapes = ButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.AddShoppingCart, contentDescription = null)
+                    Icon(Icons.Filled.AddShoppingCart, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(8.dp))
                     Text("Agregar")
                 }
@@ -576,7 +650,11 @@ private fun TarjetaCompra(
                 },
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.padding(top = 8.dp),
-            ) { Text("Activar notificaciones") }
+            ) {
+                Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(8.dp))
+                Text("Activar notificaciones")
+            }
         }
     }
 }
@@ -591,6 +669,11 @@ private fun TarjetaCercanos(indice: Indice, producto: Producto, mercado: Mercado
     val masBarato = precios.minOfOrNull { it.second }
     Tarjeta {
         TituloTarjeta("En mercados cercanos")
+        Text(
+            "Mayoreo por kilo en las centrales de abasto más cercanas.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         precios.forEach { (m, frec) ->
             val actual = m.id == mercado.id
             Row(Modifier.fillMaxWidth().padding(top = 6.dp).semantics(mergeDescendants = true) {}) {
@@ -599,7 +682,11 @@ private fun TarjetaCercanos(indice: Indice, producto: Producto, mercado: Mercado
                     fontWeight = if (actual) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier.weight(1f),
                 )
-                Text(pesos(frec), fontWeight = if (actual) FontWeight.Bold else FontWeight.Normal)
+                Text(
+                    "${pesos(frec)}/kg",
+                    fontWeight = if (actual) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = "${pesos(frec)} el kilo" },
+                )
             }
         }
     }

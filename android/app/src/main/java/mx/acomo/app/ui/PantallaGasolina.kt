@@ -72,6 +72,17 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Surface
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import kotlinx.coroutines.launch
 import mx.acomo.app.data.Combustible
 import mx.acomo.app.data.DatosGasolina
@@ -101,6 +112,8 @@ fun PantallaGasolina(
     favoritas: Map<String, String>,
     onFavorita: (Estacion) -> Unit,
     onCargar: () -> Unit,
+    /** Deslizar hacia abajo: descarga de nuevo aunque la copia sea reciente. */
+    onRecargar: () -> Unit = onCargar,
     /** Avisa si se está viendo el mapa (para no poner el anuncio debajo). */
     onVistaMapa: (Boolean) -> Unit = {},
 ) {
@@ -152,7 +165,7 @@ fun PantallaGasolina(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Gasolina") },
+                title = { Text("Gasolina", modifier = Modifier.semantics { heading() }) },
                 actions = {
                     IconButton(
                         enabled = !buscando,
@@ -197,6 +210,10 @@ fun PantallaGasolina(
         // Tocar una fila la muestra en el mapa (sin salir de la app); "Ir" abre la ruta.
         val verEnMapa = { g: GasolineraCercana -> if (mapaDisponible) { elegida = g.estacion.i; verMapa = true } else abrirEnMaps(g) }
 
+        val usarUbicacion = {
+            if (tienePermisoUbicacion(contexto)) ubicar()
+            else pedirPermiso.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
         val controles: @Composable () -> Unit = {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 errorUbicacion?.let {
@@ -214,11 +231,12 @@ fun PantallaGasolina(
                         ) { Text(c.nombre, maxLines = 1) }
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp).selectableGroup()) {
                     RADIOS.forEach { r ->
                         FilterChip(
                             selected = r == radio,
                             onClick = { radio = r },
+                            modifier = Modifier.semantics { role = Role.RadioButton },
                             label = { Text("${r.toInt()} km") },
                             leadingIcon = if (r == radio) ({ Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
                         )
@@ -228,7 +246,8 @@ fun PantallaGasolina(
                 val dondeTexto = when {
                     buscando -> "Buscando tu ubicación…"
                     desdeUbicacion -> "Cerca de tu ubicación"
-                    mercado != null -> "Cerca de ${mercado.ciudad} (centro)"
+                    // Sin ubicación se mide desde la central de abasto elegida; se dice tal cual.
+                    mercado != null -> "Cerca de la central de abasto de ${mercado.ciudad}"
                     else -> "Usa tu ubicación (arriba)"
                 }
                 datos?.let { d ->
@@ -236,7 +255,7 @@ fun PantallaGasolina(
                     val viejo = (horasDesdeRevision(d.generado) ?: 0.0) > 48
                     if (cuando.isNotBlank()) {
                         Text(
-                            "$dondeTexto · precios de la CNE $cuando" +
+                            "$dondeTexto · precios oficiales (CNE) $cuando" +
                                 if (viejo) ". Pueden estar desactualizados." else "",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (viejo) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -244,10 +263,18 @@ fun PantallaGasolina(
                         )
                     }
                 }
+                // Sin la ubicación real, un botón con texto (el icono de arriba solo no se descubría).
+                if (!desdeUbicacion && !buscando) {
+                    AssistChip(
+                        onClick = usarUbicacion,
+                        label = { Text("Usar mi ubicación") },
+                        leadingIcon = { Icon(Icons.Filled.MyLocation, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
+                    )
+                }
             }
         }
         val sinResultados: @Composable (Modifier) -> Unit = { mod ->
-            Column(mod) {
+            Column(mod.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                 Text("No hay gasolineras con precio de ${tipo.nombre} a menos de ${radio.toInt()} km.")
                 if (radio < RADIOS.last()) TextButton(onClick = { radio = RADIOS.last() }) { Text("Ampliar a ${RADIOS.last().toInt()} km") }
             }
@@ -256,10 +283,10 @@ fun PantallaGasolina(
         if (verMapa && mapaDisponible) {
             Column(Modifier.padding(padding).fillMaxSize()) {
                 controles()
-                error?.let { msg -> AvisoError(msg, onCargar) }
+                if (datos != null) error?.let { msg -> AvisoError(msg, onCargar) }
                 when {
                     datos == null && cargando -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Cargando() }
-                    datos == null -> TextButton(onClick = onCargar, modifier = Modifier.padding(16.dp)) { Text("Reintentar") }
+                    datos == null -> SinPreciosGasolina(error, onCargar)
                     origen == null -> Text("Elige un mercado o usa tu ubicación.", modifier = Modifier.padding(16.dp))
                     else -> {
                         val visibles = remember(porPrecio, misGasolineras) { (porPrecio + misGasolineras).distinctBy { it.estacion.i } }
@@ -279,27 +306,16 @@ fun PantallaGasolina(
                                 modifier = Modifier.fillMaxSize(),
                             )
                             if (g != null) {
-                                Card(
-                                    shape = MaterialTheme.shapes.large,
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp)
-                                        .semantics { liveRegion = LiveRegionMode.Polite },
-                                ) {
-                                    Row(verticalAlignment = Alignment.Top) {
-                                        Box(Modifier.weight(1f)) {
-                                            FilaGasolinera(
-                                                g,
-                                                esLaMasBarata = g.estacion.i == masBarata?.estacion?.i,
-                                                favorita = g.estacion.i.toString() in favoritas,
-                                                onFavorita = { onFavorita(g.estacion) },
-                                                diferencia = masBarata?.let { g.precio - it.precio }?.takeIf { g.estacion.i != masBarata.estacion.i },
-                                                onIr = { abrirEnMaps(g) },
-                                                onFila = null,
-                                            )
-                                        }
-                                        IconButton(onClick = { elegida = null }) { Icon(Icons.Filled.Close, contentDescription = "Cerrar detalle de ${g.estacion.n}") }
-                                    }
-                                }
+                                TarjetaGasolineraMapa(
+                                    g,
+                                    favorita = g.estacion.i.toString() in favoritas,
+                                    onFavorita = { onFavorita(g.estacion) },
+                                    diferencia = masBarata?.let { g.precio - it.precio }?.takeIf { g.estacion.i != masBarata.estacion.i },
+                                    esLaMasBarata = g.estacion.i == masBarata?.estacion?.i,
+                                    onIr = { abrirEnMaps(g) },
+                                    onCerrar = { elegida = null },
+                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                )
                             }
                             if (porPrecio.isEmpty()) {
                                 sinResultados(
@@ -314,17 +330,24 @@ fun PantallaGasolina(
             }
             return@Scaffold
         }
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        PullToRefreshBox(isRefreshing = cargando && datos != null, onRefresh = onRecargar, modifier = Modifier.padding(padding).fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { controles() }
-            error?.let { msg -> item { AvisoError(msg, onCargar) } }
+            if (datos != null) error?.let { msg -> item { AvisoError(msg, onCargar) } }
             when {
                 datos == null && cargando -> item {
                     Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { Cargando() }
                 }
-                datos == null -> item { TextButton(onClick = onCargar, modifier = Modifier.padding(16.dp)) { Text("Reintentar") } }
+                datos == null -> item { SinPreciosGasolina(error, onCargar) }
                 porPrecio.isEmpty() -> item { sinResultados(Modifier.padding(16.dp)) }
                 else -> {
-                    item { TarjetaResumenGasolina(porPrecio, tipo, radio) }
+                    item {
+                        TarjetaResumenGasolina(
+                            porPrecio, tipo, radio,
+                            onVer = masBarata?.let { m -> { verEnMapa(m) } },
+                            onIr = masBarata?.let { m -> { abrirEnMaps(m) } },
+                        )
+                    }
                     if (misGasolineras.isNotEmpty()) {
                         item { EncabezadoSeccion("Mis gasolineras") }
                         items(misGasolineras, key = { "fav-" + it.estacion.i }) { g ->
@@ -342,16 +365,27 @@ fun PantallaGasolina(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             EncabezadoSeccion("Cerca de aquí", Modifier.weight(1f))
                             TextButton(onClick = { porCercania = !porCercania }, modifier = Modifier.padding(end = 8.dp)) {
-                                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    if (porCercania) "Más cercanas" else "Más baratas",
+                                    // Dice el orden actual, no el que se aplicará al tocar.
+                                    if (porCercania) "Orden: más cercanas" else "Orden: más baratas",
                                     Modifier.clearAndSetSemantics {
                                         contentDescription = "Ordenadas: " + (if (porCercania) "más cercanas primero" else "más baratas primero") +
                                             ". Tocar para cambiar"
                                     },
                                 )
                             }
+                        }
+                    }
+                    if (mapaDisponible) {
+                        item {
+                            Text(
+                                "Toca una gasolinera para verla en el mapa; \"Ir\" abre la ruta.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
+                            )
                         }
                     }
                     items(lista.take(50), key = { it.estacion.i }) { g ->
@@ -377,22 +411,32 @@ fun PantallaGasolina(
                 }
             }
             item {
-                TextoConEnlaces(
-                    "Fuente: Comisión Nacional de Energía, antes CRE (",
-                    "gob.mx/cne" to Fuentes.CNE,
-                    " · ",
-                    "datos de precios" to Fuentes.CNE_PRECIOS,
-                    "), precios vigentes que reporta cada gasolinera. La CNE no publica cuándo cambió cada precio, " +
-                        "así que en la bomba puede ser distinto. Tu ubicación solo se usa en tu teléfono. No es una app del gobierno.",
-                    modifier = Modifier.padding(16.dp),
-                )
+                // Enlaces como filas de 56 dp (antes dos enlaces pequeños en una línea, difíciles de tocar).
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "Fuente: Comisión Nacional de Energía (CNE, antes CRE), precios vigentes que reporta cada gasolinera. " +
+                            "La CNE no publica cuándo cambió cada precio, así que en la bomba puede ser distinto. Tu ubicación " +
+                            "solo se usa en tu teléfono. No es una app del gobierno.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilaEnlace("Comisión Nacional de Energía", "gob.mx/cne", Fuentes.CNE)
+                    FilaEnlace("Datos abiertos de precios", "Publicación oficial de precios de la CNE", Fuentes.CNE_PRECIOS)
+                }
             }
+        }
         }
     }
 }
 
 @Composable
-private fun TarjetaResumenGasolina(lista: List<GasolineraCercana>, tipo: Combustible, radio: Double) {
+private fun TarjetaResumenGasolina(
+    lista: List<GasolineraCercana>,
+    tipo: Combustible,
+    radio: Double,
+    onVer: (() -> Unit)?,
+    onIr: (() -> Unit)?,
+) {
     val r = resumenGasolina(lista) ?: return
     Card(
         shape = MaterialTheme.shapes.large,
@@ -400,9 +444,15 @@ private fun TarjetaResumenGasolina(lista: List<GasolineraCercana>, tipo: Combust
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ),
-        modifier = Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) {},
+        // liveRegion: al cambiar combustible o radio, TalkBack lee el nuevo resumen.
+        modifier = Modifier.fillMaxWidth().padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        Column(Modifier.padding(20.dp)) {
+        Column(
+            Modifier
+                .then(if (onVer != null) Modifier.clickable(onClickLabel = "Ver en el mapa", onClick = onVer) else Modifier)
+                .padding(20.dp)
+                .semantics(mergeDescendants = true) {},
+        ) {
             Text(
                 (if (tipo == Combustible.DIESEL) "El diésel más barato" else "La ${tipo.nombre} más barata") + " a ${radio.toInt()} km",
                 style = MaterialTheme.typography.labelLarge)
@@ -415,13 +465,121 @@ private fun TarjetaResumenGasolina(lista: List<GasolineraCercana>, tipo: Combust
             )
             if (r.ahorroTanque >= 1) {
                 Text(
-                    "Ahorras unos ${pesosRedondo(r.ahorroTanque)} en un tanque de ${LITROS_TANQUE.toInt()} L contra la más cara (${pesos(r.masCara.precio)}).",
+                    "Ahorras unos ${pesosRedondo(r.ahorroTanque)} en un tanque de ${LITROS_TANQUE.toInt()} litros contra la más cara (${pesos(r.masCara.precio)}).",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                 )
             }
         }
+        if (onIr != null) {
+            BotonIr(r.masBarata.estacion.n, onIr, Modifier.padding(start = 20.dp, bottom = 16.dp))
+        }
     }
+}
+
+/** "Ir": abre la ruta en la app de mapas. TalkBack lo lee una sola vez, con el nombre de la gasolinera. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BotonIr(nombre: String, onIr: () -> Unit, modifier: Modifier = Modifier) {
+    FilledTonalButton(
+        onClick = onIr,
+        shapes = ButtonDefaults.shapes(),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = "Cómo llegar a $nombre, abre la app de mapas"
+            role = Role.Button
+            onClick { onIr(); true }
+        },
+    ) {
+        Icon(Icons.Filled.Directions, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(6.dp))
+        Text("Ir")
+    }
+}
+
+/** Tarjeta de la gasolinera elegida en el mapa: el texto usa todo el ancho y se despega del mapa con sombra. */
+@Composable
+private fun TarjetaGasolineraMapa(
+    g: GasolineraCercana,
+    favorita: Boolean,
+    onFavorita: () -> Unit,
+    diferencia: Double?,
+    esLaMasBarata: Boolean,
+    onIr: () -> Unit,
+    onCerrar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ElevatedCard(
+        shape = MaterialTheme.shapes.large,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp),
+        modifier = modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BotonFavorita(g.estacion.n, favorita, onFavorita)
+                Text(
+                    g.estacion.n,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onCerrar) { Icon(Icons.Filled.Close, contentDescription = "Cerrar detalle de ${g.estacion.n}") }
+            }
+            Text(
+                detalleGasolinera(g, esLaMasBarata, diferencia),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
+            Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${pesos(g.precio)} el litro",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.weight(1f),
+                )
+                BotonIr(g.estacion.n, onIr)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotonFavorita(nombre: String, favorita: Boolean, onFavorita: () -> Unit) {
+    IconToggleButton(
+        checked = favorita,
+        onCheckedChange = { onFavorita() },
+        modifier = Modifier.semantics { stateDescription = if (favorita) "Es favorita" else "No es favorita" },
+    ) {
+        Icon(
+            if (favorita) Icons.Filled.Star else Icons.Outlined.StarBorder,
+            contentDescription = "Favorita: $nombre",
+            tint = if (favorita) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** "a 1.1 km · $1.10 por litro más que la más barata (unos $44 por tanque)". */
+private fun detalleGasolinera(g: GasolineraCercana, esLaMasBarata: Boolean, diferencia: Double?): String = buildList {
+    if (!g.km.isNaN()) add("a ${distancia(g.km)}")
+    if (esLaMasBarata) add("la más barata")
+    diferencia?.let {
+        add(if (it <= 0.005) "la más barata cerca" else "${pesos(it)} por litro más que la más barata (unos ${pesosRedondo(it * LITROS_TANQUE)} por tanque)")
+    }
+}.joinToString(" · ")
+
+/** Sin datos de gasolina (sin conexión la primera vez): un solo mensaje con un solo "Reintentar". */
+@Composable
+private fun SinPreciosGasolina(error: String?, onReintentar: () -> Unit) {
+    EstadoVacio(
+        icono = Icons.Outlined.CloudOff,
+        titulo = "Sin precios de gasolina",
+        texto = (error ?: "No se pudieron descargar.") + "\nSe necesita internet para descargarlos; después se guardan en el teléfono.",
+        accion = "Reintentar",
+        onAccion = onReintentar,
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -443,52 +601,40 @@ private fun FilaGasolinera(
             .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconToggleButton(
-            checked = favorita,
-            onCheckedChange = { onFavorita() },
-            modifier = Modifier.semantics { stateDescription = if (favorita) "Es favorita" else "No es favorita" },
-        ) {
-            Icon(
-                if (favorita) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                contentDescription = "Favorita: ${g.estacion.n}",
-                tint = if (favorita) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+        BotonFavorita(g.estacion.n, favorita, onFavorita)
+        // Sin mergeDescendants propio cuando la fila se toca: así el nombre, la distancia y el precio se leen como
+        // parte de la fila ("…, toca dos veces para ver en el mapa") y no como un elemento aparte.
+        Column(Modifier.weight(1f).then(if (onFila == null) Modifier.semantics(mergeDescendants = true) {} else Modifier)) {
             Text(g.estacion.n, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val detalle = buildList {
-                if (!g.km.isNaN()) add("a ${distancia(g.km)}")
-                if (esLaMasBarata) add("la más barata")
-                diferencia?.let {
-                    add(if (it <= 0.005) "la más barata cerca" else "${pesos(it)} por litro más que la más barata (unos ${pesosRedondo(it * LITROS_TANQUE)} por tanque)")
-                }
-            }
-            Text(detalle.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                detalleGasolinera(g, esLaMasBarata, diferencia),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text("${pesos(g.precio)} el litro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(8.dp))
-        FilledTonalButton(
-            onClick = onIr,
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = PaddingValues(horizontal = 14.dp),
-            modifier = Modifier.semantics { contentDescription = "Cómo llegar a ${g.estacion.n}, abre la app de mapas" },
-        ) {
-            Icon(Icons.Filled.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Ir")
-        }
+        BotonIr(g.estacion.n, onIr)
     }
 }
 
 /** Error de descarga con botón para reintentar (también cuando ya hay datos guardados). */
 @Composable
 private fun AvisoError(mensaje: String, onReintentar: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
+    // Mismo aviso que en Precios: recuadro de error con su botón.
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        Text(mensaje, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        TextButton(onClick = onReintentar) { Text("Reintentar") }
+        Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(mensaje, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+            TextButton(
+                onClick = onReintentar,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+            ) { Text("Reintentar", fontWeight = FontWeight.Bold) }
+        }
     }
 }
 

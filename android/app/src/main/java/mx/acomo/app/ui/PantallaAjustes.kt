@@ -1,5 +1,15 @@
 package mx.acomo.app.ui
 
+import androidx.compose.material.icons.filled.NotificationsActive
+
+import androidx.compose.material3.FilledTonalButton
+
+import androidx.compose.material3.Surface
+
+import androidx.compose.ui.semantics.LiveRegionMode
+
+import androidx.compose.ui.semantics.liveRegion
+
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -93,6 +103,8 @@ fun PantallaAjustes(
     seguidos: Map<String, String>,
     onAvisos: (Boolean) -> Unit,
     onDejarDeSeguir: (String) -> Unit,
+    /** Abre el producto seguido (para ver su precio de hoy). */
+    onAbrirProducto: (String) -> Unit = {},
     onVolverASeguir: (String, String) -> Unit,
     avisosTemporada: Boolean,
     onAvisosTemporada: (Boolean) -> Unit,
@@ -113,7 +125,7 @@ fun PantallaAjustes(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ajustes") },
+                title = { Text("Ajustes", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = { BotonVolver(onVolver) },
             )
         },
@@ -124,7 +136,12 @@ fun PantallaAjustes(
         ) {
             TarjetaPlus(plus, compra.precio, compra.pendiente, onObtener = obtenerPlus)
             compra.mensaje?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
 
             Titulo("Modo")
@@ -214,6 +231,7 @@ fun PantallaAjustes(
                     avisosUi.mostrar("Ya no sigues $nombre", "Deshacer") { onVolverASeguir(id, nombre) }
                 },
                 avisosTemporada, onAvisosTemporada, onPermiso,
+                onAbrirProducto,
             )
 
             if (BuildConfig.DEBUG) {
@@ -225,7 +243,13 @@ fun PantallaAjustes(
             }
 
             Titulo("Fuentes oficiales y aviso")
-            SeccionFuentes()
+            // En tarjeta, como "Color" y "Avisos".
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                shape = MaterialTheme.shapes.large,
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { SeccionFuentes() }
+            }
 
             Titulo("Acerca de")
             Text(
@@ -243,7 +267,7 @@ fun PantallaAjustes(
 @Composable
 private fun TarjetaPlus(plus: Boolean, precio: String?, pendiente: Boolean, onObtener: () -> Unit) {
     Card(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -299,6 +323,7 @@ private fun SeccionAvisos(
     avisosTemporada: Boolean,
     onAvisosTemporada: (Boolean) -> Unit,
     onPermiso: () -> Unit,
+    onAbrirProducto: (String) -> Unit,
 ) {
     val contexto = LocalContext.current
     var permiso by remember { mutableStateOf(AvisosPrecios.permisoConcedido(contexto)) }
@@ -329,44 +354,48 @@ private fun SeccionAvisos(
         shape = MaterialTheme.shapes.large,
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            // Sin permiso del teléfono, el aviso va primero y los interruptores no se muestran encendidos
+            // (antes se veían en verde aunque no fuera a llegar nada).
+            if ((avisos || avisosTemporada) && !permiso) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(
+                            "Los avisos están en pausa: el teléfono no permite notificaciones de ¿A cómo?.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        FilledTonalButton(onClick = pedirPermiso, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 8.dp)) {
+                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Activar notificaciones")
+                        }
+                    }
+                }
+            }
             FilaInterruptor(
                 "Avisarme cuando bajen",
                 "De los productos que sigues. Se revisa cada semana, cuando salen precios nuevos.",
-                avisos,
+                avisos && permiso,
                 onCambiar = { activo ->
                     onAvisos(activo)
-                    if (activo && !permiso && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !yaPedido) {
-                        pedir.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
+                    if (activo && !permiso) pedirPermiso()
                 },
                 modifier = Modifier.padding(vertical = 8.dp),
             )
             FilaInterruptor(
                 "Avisarme cuando empiece una temporada",
                 "Por ejemplo: \"Empieza la temporada de mandarina\". Un aviso al mes como máximo.",
-                avisosTemporada,
+                avisosTemporada && permiso,
                 onCambiar = { activo ->
                     onAvisosTemporada(activo)
-                    if (activo && !permiso && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !yaPedido) {
-                        pedir.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
+                    if (activo && !permiso) pedirPermiso()
                 },
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-            if ((avisos || avisosTemporada) && !permiso) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-                    Text(
-                        "Para recibir los avisos, permite las notificaciones de ¿A cómo? en tu teléfono.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Button(onClick = pedirPermiso, shapes = ButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Activar notificaciones")
-                }
-            }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             TituloTarjeta("Productos que sigues", Modifier.padding(vertical = 4.dp))
             if (seguidos.isEmpty()) {
@@ -378,12 +407,16 @@ private fun SeccionAvisos(
                 )
             } else {
                 seguidos.entries.sortedBy { it.value }.forEach { (id, nombre) ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
+                    // Tocar el producto lo abre para ver su precio de hoy.
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = "Ver precio") { onAbrirProducto(id) },
+                    ) {
                         Icon(
                             Icons.Filled.Notifications,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(nombre, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

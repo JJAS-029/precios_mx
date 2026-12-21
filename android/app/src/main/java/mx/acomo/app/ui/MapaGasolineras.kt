@@ -164,7 +164,12 @@ fun MapaGasolineras(
                     CircleLayer(CAPA_PUNTOS, FUENTE).withProperties(
                         PropertyFactory.circleColor(Expression.get("color")),
                         PropertyFactory.circleRadius(
-                            Expression.switchCase(Expression.get("sel"), Expression.literal(11f), Expression.literal(7f)),
+                            // Las favoritas son más grandes (no solo de otro color de borde): se distinguen sin ver colores.
+                            Expression.switchCase(
+                                Expression.get("sel"), Expression.literal(11f),
+                                Expression.get("fav"), Expression.literal(9.5f),
+                                Expression.literal(7f),
+                            ),
                         ),
                         PropertyFactory.circleStrokeWidth(
                             Expression.switchCase(
@@ -191,7 +196,8 @@ fun MapaGasolineras(
                         PropertyFactory.textColor(colorTexto),
                         PropertyFactory.textHaloColor(colorHalo),
                         PropertyFactory.textHaloWidth(1.5f),
-                    ).also { it.minZoom = 11f },
+                    // 10: con el radio de 10 km (zoom ≈ 10.5) también se ven los precios.
+                    ).also { it.minZoom = 10f },
                 )
                 m.addOnMapClickListener { p ->
                     val pt = m.projection.toScreenLocation(p)
@@ -217,6 +223,22 @@ fun MapaGasolineras(
         // Que el diámetro del radio quepa a lo ancho (teléfono de ~400 dp, latitudes de México): zoom ≈ 13.8 − log2(radio).
         val zoom = 13.8 - ln(radioKm) / ln(2.0)
         m.cameraPosition = CameraPosition.Builder().target(LatLng(centro.first, centro.second)).zoom(zoom).build()
+    }
+
+    // Al elegir una gasolinera (p. ej. desde la lista o "Mis gasolineras"), si queda fuera de la vista o bajo la
+    // tarjeta, la cámara se mueve para dejarla arriba de la tarjeta.
+    LaunchedEffect(mapa, elegida) {
+        val m = mapa ?: return@LaunchedEffect
+        val g = gasolineras.find { it.estacion.i == elegida } ?: return@LaunchedEffect
+        val destino = LatLng(g.estacion.a, g.estacion.o)
+        val pt = m.projection.toScreenLocation(destino)
+        val tarjeta = 170 * densidad
+        val margen = 24 * densidad
+        val visible = vista.width > 0 && pt.x in margen..(vista.width - margen) && pt.y in margen..(vista.height - tarjeta)
+        if (!visible) {
+            val centroPantalla = android.graphics.PointF(pt.x, pt.y + tarjeta / 2)
+            m.animateCamera(CameraUpdateFactory.newLatLng(m.projection.fromScreenLocation(centroPantalla)))
+        }
     }
 
     // Logo y atribución: arriba de la tarjeta cuando está abierta.
@@ -261,13 +283,13 @@ fun MapaGasolineras(
             Modifier.align(Alignment.TopEnd).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SmallFloatingActionButton(onClick = { mapa?.animateCamera(CameraUpdateFactory.zoomIn()) }) {
+            SmallFloatingActionButton(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, onClick = { mapa?.animateCamera(CameraUpdateFactory.zoomIn()) }) {
                 Icon(Icons.Filled.Add, contentDescription = "Acercar mapa")
             }
-            SmallFloatingActionButton(onClick = { mapa?.animateCamera(CameraUpdateFactory.zoomOut()) }) {
+            SmallFloatingActionButton(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, onClick = { mapa?.animateCamera(CameraUpdateFactory.zoomOut()) }) {
                 Icon(Icons.Filled.Remove, contentDescription = "Alejar mapa")
             }
-            SmallFloatingActionButton(onClick = {
+            SmallFloatingActionButton(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, onClick = {
                 val zoom = 13.8 - ln(radioKm) / ln(2.0)
                 mapa?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(centro.first, centro.second), zoom))
             }) { Icon(Icons.Filled.CenterFocusStrong, contentDescription = "Volver al centro") }
