@@ -60,3 +60,15 @@ en v0.6.1 (versionCode 12).
    resumen legible para compartir con la familia.
 6. **Captura por ½ kg / ¼ kg** y cantidad inicial de 250 g para ajo y chiles (Usab., UX).
 7. **Bienvenida en el primer uso** (UX): logo y una frase antes de elegir central; "Usar mi ubicación" a todo lo ancho.
+
+### Decisiones del usuario (hechas en d76907a, v0.6.2)
+
+1. Lista: (a) "hasta $X/kg" como cifra principal y "mayoreo $Y ▼%" pequeño debajo; también en Barato esta semana,
+   De temporada y También te sirve.
+2. Buscador y filtros fijos arriba de la lista.
+3. Gasolina compactada (ubicación como icono en la barra, una línea de contexto, orden junto a "Cerca de aquí") y sin
+   anuncio en la vista de mapa.
+4. Rango y promedio pasan a "Mayoreo esta semana" dentro de "Más datos".
+5. "Enviar tabla" al correo de la app (ciencia.koala@gmail.com) con explicación de para qué sirve.
+6. Chips "Por kilo / Por ½ kg / Por ¼ kg" con "Equivale a $X/kg"; ajo y chiles empiezan en 250 g.
+7. Bienvenida en el primer uso con logo, frase y "Usar mi ubicación" a todo lo ancho.
