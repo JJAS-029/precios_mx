@@ -1,25 +1,47 @@
 package mx.acomo.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,12 +51,117 @@ import mx.acomo.app.data.Producto
 import mx.acomo.app.data.diasDesde
 import mx.acomo.app.data.emoji
 import mx.acomo.app.data.fechaCorta
+import mx.acomo.app.data.normalizar
 import mx.acomo.app.data.porcentaje
 import mx.acomo.app.ui.theme.ColorBaja
 import mx.acomo.app.ui.theme.ColorSube
+import mx.acomo.app.ui.theme.fondoOscuro
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
-/** Tarjeta con el mercado elegido y la fecha de su último dato; al tocarla se abre el selector. */
+// ------------------------------------------------------------------ avisos (Snackbar)
+
+/** Muestra un aviso abajo, con un botón opcional (por ejemplo "Deshacer"). Lo provee [MainActivity]. */
+fun interface Avisos {
+    fun mostrar(mensaje: String, accion: String?, onAccion: (() -> Unit)?)
+}
+
+val LocalAvisos = staticCompositionLocalOf { Avisos { _, _, _ -> } }
+
+// ------------------------------------------------------------------ piezas comunes
+
+/** Flecha para regresar, con nombre accesible. */
+@Composable
+fun BotonVolver(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+    }
+}
+
+/** Título de sección de una pantalla (TalkBack lo anuncia como encabezado). */
+@Composable
+fun EncabezadoSeccion(texto: String, modifier: Modifier = Modifier) {
+    Text(
+        texto,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
+    )
+}
+
+/** Título dentro de una tarjeta (también encabezado para TalkBack). */
+@Composable
+fun TituloTarjeta(texto: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    Text(
+        texto,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = color,
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+/** Estado vacío uniforme: icono, título, explicación y, si aplica, una acción. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun EstadoVacio(
+    icono: ImageVector,
+    titulo: String,
+    texto: String,
+    modifier: Modifier = Modifier,
+    accion: String? = null,
+    onAccion: (() -> Unit)? = null,
+) {
+    Column(
+        modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier.size(72.dp).clip(MaterialShapes.Cookie9Sided.toShape())
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icono, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(36.dp)) }
+        Text(
+            titulo,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 16.dp).semantics { heading() },
+        )
+        Text(
+            texto,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (accion != null && onAccion != null) {
+            Button(onClick = onAccion, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 20.dp)) { Text(accion) }
+        }
+    }
+}
+
+/** Fila con título, descripción e interruptor; toda la fila se toca y TalkBack la lee completa. */
+@Composable
+fun FilaInterruptor(titulo: String, descripcion: String?, activo: Boolean, onCambiar: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(value = activo, role = Role.Switch, onValueChange = onCambiar),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(titulo, style = MaterialTheme.typography.bodyLarge)
+            if (descripcion != null) {
+                Text(descripcion, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = activo, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics {})
+    }
+}
+
+/** Tarjeta con el mercado elegido; al tocarla se abre el selector. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BotonMercado(mercado: Mercado?, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -42,14 +169,16 @@ fun BotonMercado(mercado: Mercado?, onClick: () -> Unit, modifier: Modifier = Mo
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         shape = MaterialTheme.shapes.large,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics(mergeDescendants = true) {
+            contentDescription = if (mercado != null) "Tu central: ${mercado.ciudad}, ${mercado.estado}. Tocar para cambiar" else "Elegir mercado"
+        },
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(44.dp).clip(MaterialShapes.Cookie9Sided.toShape())
                     .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
-            ) { Text("📍", fontSize = 20.sp) }
+            ) { Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary) }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(
                     mercado?.ciudad ?: "Elige tu mercado",
@@ -71,7 +200,7 @@ fun BotonMercado(mercado: Mercado?, onClick: () -> Unit, modifier: Modifier = Mo
 }
 
 /**
- * "Último dato del SNIIM: jue 13 nov · revisado el lun 16 nov".
+ * "Precios oficiales (SNIIM) del jue 13 nov · revisado el lun 16 nov".
  * Si el mercado lleva más de [DIAS_DESACTUALIZADO] días sin datos, lo dice en color de error.
  */
 @Composable
@@ -80,7 +209,10 @@ fun LineaActualizacion(ultimaFecha: String, revisado: String?, modifier: Modifie
     val viejo = dias != null && dias > DIAS_DESACTUALIZADO
     val texto = buildString {
         if (ultimaFecha.isNotBlank()) {
-            append(if (viejo) "⚠ Este mercado no publica precios desde el ${fechaCorta(ultimaFecha)}" else "Último dato del SNIIM: ${fechaCorta(ultimaFecha)}")
+            append(
+                if (viejo) "⚠ Este mercado no publica precios desde el ${fechaCorta(ultimaFecha)}"
+                else "Precios oficiales de mayoreo (SNIIM) del ${fechaCorta(ultimaFecha)}",
+            )
         }
         if (!revisado.isNullOrBlank() && !viejo) append(" · revisado el ${fechaCorta(revisado)}")
     }
@@ -93,7 +225,12 @@ fun LineaActualizacion(ultimaFecha: String, revisado: String?, modifier: Modifie
     )
 }
 
-/** Emoji del producto dentro de una forma expresiva (galleta, trébol, flor…). */
+/** Fondo de las insignias: claro en modo claro y un gris oscuro (no negro) en modo oscuro. */
+@Composable
+fun fondoInsignia(): Color =
+    if (fondoOscuro()) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLowest
+
+/** Emoji del producto dentro de una forma expresiva. Es decorativo: TalkBack no lo lee. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun InsigniaProducto(
@@ -108,25 +245,69 @@ fun InsigniaProducto(
         else -> MaterialShapes.Cookie4Sided
     }
     Box(
-        Modifier.size(tamano).clip(forma.toShape()).background(fondo),
+        Modifier.size(tamano).clip(forma.toShape()).background(fondo).clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
-    ) { Text(producto.emoji, fontSize = (tamano.value * 0.48f).sp) }
+    ) {
+        // Tamaño fijo en dp: el emoji es decorativo y no debe desbordar la forma con letra grande.
+        val densidad = androidx.compose.ui.platform.LocalDensity.current
+        Text(producto.emoji, fontSize = with(densidad) { (tamano * 0.48f).toSp() })
+    }
 }
 
-/** Flecha y porcentaje de cambio; rojo si sube, verde si baja. */
+/** "bajó 28 por ciento", "subió 5 por ciento", "sin cambio": para TalkBack. */
+fun cambioHablado(valor: Double, contra: String): String {
+    val r = valor.roundToInt()
+    return when {
+        r == 0 -> "sin cambio $contra"
+        r > 0 -> "subió $r por ciento $contra"
+        else -> "bajó ${-r} por ciento $contra"
+    }
+}
+
+/**
+ * Flecha y porcentaje de cambio; rojo si sube, verde si baja (además de ▲/▼ y el signo, para no depender del color).
+ * [contra] dice contra qué se compara ("vs. semana pasada") y se lee en TalkBack.
+ */
 @Composable
-fun Cambio(valor: Double?, modifier: Modifier = Modifier) {
+fun Cambio(valor: Double?, modifier: Modifier = Modifier, contra: String = "contra la semana pasada", mostrarContra: Boolean = false) {
     if (valor == null) return
     val (flecha, color) = when {
         abs(valor) < 0.5 -> "=" to MaterialTheme.colorScheme.onSurfaceVariant
         valor > 0 -> "▲" to ColorSube
         else -> "▼" to ColorBaja
     }
+    val sufijo = if (mostrarContra) " $contra" else ""
     Text(
-        text = if (flecha == "=") "= sin cambio" else "$flecha ${porcentaje(valor)}",
+        text = (if (flecha == "=") "= sin cambio" else "$flecha ${porcentaje(valor)}") + sufijo,
         color = color,
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
-        modifier = modifier,
+        modifier = modifier.clearAndSetSemantics { contentDescription = cambioHablado(valor, contra) },
     )
+}
+
+/** Nombre de categoría como se dice: el SNIIM usa "Hortalizas" y "Chiles Secos". */
+fun categoriaVisible(categoria: String): String = when (normalizar(categoria)) {
+    "hortalizas" -> "Verduras"
+    "chiles secos" -> "Chiles secos"
+    "frutas de temporada" -> "Frutas de temporada"
+    else -> categoria
+}
+
+/** Filtros por categoría de la lista. */
+enum class Filtro(val nombre: String) {
+    TODOS("Todos"), FRUTAS("Frutas"), VERDURAS("Verduras"), CHILES("Chiles"), HUEVO("Huevo"), POLLO("Pollo");
+
+    fun incluye(p: Producto): Boolean {
+        val c = normalizar(p.categoria)
+        val chile = normalizar(p.nombre).startsWith("chile") || c == "chiles secos"
+        return when (this) {
+            TODOS -> true
+            FRUTAS -> c.startsWith("frutas")
+            VERDURAS -> c == "hortalizas" && !chile
+            CHILES -> chile
+            HUEVO -> c == "huevo"
+            POLLO -> c == "pollo"
+        }
+    }
 }

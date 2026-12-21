@@ -1,6 +1,18 @@
 package mx.acomo.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,29 +74,47 @@ fun FuenteSniim(detalle: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** Fila tocable (48 dp o más) que abre un enlace oficial en el navegador. */
+@Composable
+private fun FilaEnlace(titulo: String, detalle: String, url: String) {
+    val abrir = LocalUriHandler.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClickLabel = "Abrir sitio") { abrir.openUri(url) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(titulo, style = MaterialTheme.typography.bodyLarge)
+            Text(detalle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.OpenInNew,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
 /** Sección completa para Ajustes: todas las fuentes y la renuncia. */
 @Composable
 fun SeccionFuentes() {
     Column {
-        TextoConEnlaces(
-            "• Precios de mayoreo de frutas, verduras, chiles, huevo y pollo: Sistema Nacional de Información e " +
-                "Integración de Mercados (SNIIM), Secretaría de Economía — ",
-            "economia-sniim.gob.mx" to Fuentes.SNIIM,
-            estilo = MaterialTheme.typography.bodyMedium,
+        FilaEnlace(
+            "Frutas, verduras, chiles, huevo y pollo: SNIIM, Secretaría de Economía",
+            "economia-sniim.gob.mx",
+            Fuentes.SNIIM,
         )
-        TextoConEnlaces(
-            "• Precios de gasolina y diésel: Comisión Nacional de Energía (antes CRE) — ",
-            "gob.mx/cne" to Fuentes.CNE,
-            " · ",
-            "datos de precios" to Fuentes.CNE_PRECIOS,
-            estilo = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 6.dp),
-        )
+        HorizontalDivider()
+        FilaEnlace("Gasolina y diésel: Comisión Nacional de Energía (antes CRE)", "gob.mx/cne", Fuentes.CNE)
+        HorizontalDivider()
+        FilaEnlace("Datos abiertos de precios de gasolina (CNE)", "publicacionexterna.azurewebsites.net", Fuentes.CNE_PRECIOS)
         Text(
             Fuentes.RENUNCIA + " Los precios de menudeo, el semáforo y la temporada son estimados de la app.",
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(top = 10.dp),
+            modifier = Modifier.padding(top = 12.dp),
         )
     }
 }

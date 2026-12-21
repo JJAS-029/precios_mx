@@ -2,7 +2,13 @@ package mx.acomo.app.ui
 
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -45,5 +51,15 @@ fun BannerAnuncio(plus: Boolean, modifier: Modifier = Modifier) {
         }
     }
     DisposableEffect(vista) { onDispose { vista.destroy() } }
-    AndroidView({ vista }, modifier.fillMaxWidth().navigationBarsPadding())
+    // Enmarcado y rotulado para que no se confunda con el contenido de la app.
+    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+        HorizontalDivider()
+        Text(
+            "Anuncio",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, top = 2.dp),
+        )
+        AndroidView({ vista }, Modifier.fillMaxWidth())
+    }
 }

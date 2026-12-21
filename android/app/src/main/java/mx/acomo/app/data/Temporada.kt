@@ -23,7 +23,6 @@ val MESES_LARGOS = listOf(
     "enero", "febrero", "marzo", "abril", "mayo", "junio",
     "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
 )
-private val MESES_CORTOS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 
 /** Mes actual, 0 = enero. */
 fun mesActual(hoy: LocalDate = LocalDate.now()): Int = hoy.monthValue - 1
@@ -57,7 +56,8 @@ fun rangoMeses(meses: List<Int>): String {
         }
     }
     abierto?.let { tramos += it to ultimo }
-    val textos = tramos.map { (a, b) -> if (a == b) MESES_CORTOS[a] else "${MESES_CORTOS[a]}–${MESES_CORTOS[b]}" }
+    // Nombres completos: se leen mejor y TalkBack no deletrea "dic–mar".
+    val textos = tramos.map { (a, b) -> if (a == b) MESES_LARGOS[a] else "${MESES_LARGOS[a]} a ${MESES_LARGOS[b]}" }
     return if (textos.size == 1) textos[0] else textos.dropLast(1).joinToString(", ") + " y " + textos.last()
 }
 

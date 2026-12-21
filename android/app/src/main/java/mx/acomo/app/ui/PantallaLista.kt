@@ -1,46 +1,56 @@
 package mx.acomo.app.ui
 
-import mx.acomo.app.data.MESES_LARGOS
-import mx.acomo.app.data.deTemporada
-import mx.acomo.app.data.mesActual
-
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.filled.AddShoppingCart
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,24 +60,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import mx.acomo.app.R
+import mx.acomo.app.data.MESES_LARGOS
 import mx.acomo.app.data.Producto
 import mx.acomo.app.data.Resumen
 import mx.acomo.app.data.coincide
-import mx.acomo.app.data.fechaCorta
+import mx.acomo.app.data.deTemporada
 import mx.acomo.app.data.fechaDatos
+import mx.acomo.app.data.mesActual
 import mx.acomo.app.data.nombreVisible
 import mx.acomo.app.data.pesos
 import mx.acomo.app.data.porcentaje
 import mx.acomo.app.data.resumen
 import mx.acomo.app.data.sugerenciasCambio
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Un producto "está barato" si su precio está al menos 8 % abajo de su promedio de 8 semanas. */
 private const val UMBRAL_BARATO = -8.0
@@ -81,48 +98,47 @@ fun PantallaLista(
     onAbrirProducto: (String) -> Unit,
     onAbrirMisPrecios: () -> Unit,
     onAbrirAjustes: () -> Unit,
-    onAbrirMandado: () -> Unit,
-    onAbrirGasolina: () -> Unit,
+    onAgregarMandado: (Producto) -> Unit,
 ) {
     var busqueda by rememberSaveable { mutableStateOf("") }
+    var filtro by rememberSaveable { mutableStateOf(Filtro.TODOS) }
+    var menu by remember { mutableStateOf(false) }
     val teclado = LocalSoftwareKeyboardController.current
+    val avisos = LocalAvisos.current
     val datos = estado.datosActuales
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val enMandado = remember(estado.mandado) { estado.mandado.map { it.productoId }.toSet() }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text("¿A cómo?", fontWeight = FontWeight.Bold) },
-                subtitle = {
-                    val fecha = datos?.fechaDatos?.let(::fechaCorta).orEmpty()
-                    if (fecha.isNotBlank()) Text("Precios de mayoreo al $fecha")
-                },
+            TopAppBar(
                 navigationIcon = {
                     Image(
                         painter = painterResource(R.drawable.logo_koala),
                         contentDescription = null,
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(44.dp),
+                        modifier = Modifier.padding(start = 12.dp, end = 8.dp).size(40.dp),
                     )
                 },
+                title = { Text("¿A cómo?", fontWeight = FontWeight.Bold, maxLines = 1) },
                 actions = {
-                    TextButton(onClick = onAbrirMisPrecios) { Text("Mis precios", fontWeight = FontWeight.Bold) }
-                    IconButton(onClick = onAbrirGasolina) { Text("⛽", style = MaterialTheme.typography.titleLarge) }
-                    IconButton(onClick = onAbrirMandado) {
-                        androidx.compose.material3.BadgedBox(
-                            badge = {
-                                if (estado.mandado.isNotEmpty()) {
-                                    androidx.compose.material3.Badge { Text("${estado.mandado.size}") }
-                                }
-                            },
-                        ) { Text("🛒", style = MaterialTheme.typography.titleLarge) }
+                    IconButton(onClick = onAbrirAjustes) { Icon(Icons.Outlined.Settings, contentDescription = "Ajustes") }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Más opciones") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Mis precios") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null) },
+                                onClick = { menu = false; onAbrirMisPrecios() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Actualizar precios") },
+                                leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                                onClick = { menu = false; onActualizar() },
+                            )
+                        }
                     }
-                    IconButton(onClick = onAbrirAjustes) { Text("⚙", style = MaterialTheme.typography.titleLarge) }
                 },
-                scrollBehavior = scroll,
             )
         },
-        bottomBar = { BannerAnuncio(estado.plus) },
     ) { padding ->
         if (datos == null) {
             Column(Modifier.padding(padding)) {
@@ -138,20 +154,26 @@ fun PantallaLista(
                 .mapNotNull { p -> p.resumen()?.let { p to it } }
                 .sortedBy { it.first.nombreVisible }
         }
-        val filtrados = remember(conResumen, busqueda) {
-            conResumen.filter { it.first.coincide(busqueda) }
+        val filtrados = remember(conResumen, busqueda, filtro) {
+            conResumen.filter { it.first.coincide(busqueda) && filtro.incluye(it.first) }
         }
+        val portada = busqueda.isBlank() && filtro == Filtro.TODOS
         val cambios = remember(datos) { sugerenciasCambio(datos.productos) }
-        val favoritos = remember(conResumen, estado.favoritos) {
-            conResumen.filter { it.first.id in estado.favoritos }
-        }
-        val deTemporada = remember(datos, estado.temporada) {
-            estado.temporada?.deTemporada(datos.productos).orEmpty()
-        }
+        val favoritos = remember(conResumen, estado.favoritos) { conResumen.filter { it.first.id in estado.favoritos } }
+        val deTemporada = remember(datos, estado.temporada) { estado.temporada?.deTemporada(datos.productos).orEmpty() }
         val baratos = remember(conResumen) {
-            conResumen.filter { it.second.vsPromedio <= UMBRAL_BARATO }
-                .sortedBy { it.second.vsPromedio }
-                .take(8)
+            conResumen.filter { it.second.vsPromedio <= UMBRAL_BARATO }.sortedBy { it.second.vsPromedio }.take(8)
+        }
+        val agregar = { p: Producto ->
+            if (p.id in enMandado) {
+                avisos.mostrar("${p.nombreVisible} ya está en tu mandado.", null, null)
+            } else {
+                onAgregarMandado(p)
+                avisos.mostrar("Agregaste ${p.nombreVisible.lowercase()} al mandado.", null, null)
+            }
+        }
+        val fila: @Composable (Pair<Producto, Resumen>) -> Unit = { (p, r) ->
+            FilaProducto(p, r, p.id in enMandado, onAbrirProducto) { agregar(p) }
         }
 
         PullToRefreshBox(
@@ -159,7 +181,7 @@ fun PantallaLista(
             onRefresh = onActualizar,
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     BotonMercado(estado.mercadoActual, onCambiarMercado, Modifier.padding(top = 4.dp))
                     LineaActualizacion(
@@ -172,67 +194,86 @@ fun PantallaLista(
                     OutlinedTextField(
                         value = busqueda,
                         onValueChange = { busqueda = it },
-                        placeholder = { Text("🔍  Buscar: jitomate, aguacate, limón…") },
+                        label = { Text("Buscar producto") },
+                        placeholder = { Text("jitomate, aguacate, limón…") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (busqueda.isNotEmpty()) {
+                                IconButton(onClick = { busqueda = "" }) { Icon(Icons.Filled.Close, contentDescription = "Borrar búsqueda") }
+                            }
+                        },
                         singleLine = true,
                         shape = CircleShape,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { teclado?.hide() }),
-                        modifier = Modifier.fillMaxWidth().padding(16.dp, 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 4.dp),
                     )
                 }
-                estado.error?.let { msg ->
-                    item { Aviso(msg) }
-                }
-
-                if (busqueda.isBlank() && favoritos.isNotEmpty()) {
-                    item { Encabezado("★ Mis favoritos") }
-                    items(favoritos, key = { "f-" + it.first.id }) { (p, r) ->
-                        FilaProducto(p, r, onAbrirProducto)
-                    }
-                }
-                if (busqueda.isBlank() && baratos.isNotEmpty()) {
-                    item { Encabezado("Barato esta semana") }
-                    item {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(baratos, key = { "b-" + it.first.id }) { (p, r) ->
-                                TarjetaBarato(p, r) { onAbrirProducto(p.id) }
-                            }
+                item {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(Filtro.entries.toList()) { f ->
+                            FilterChip(selected = f == filtro, onClick = { filtro = f }, label = { Text(f.nombre) })
                         }
                     }
                 }
-                if (busqueda.isBlank() && deTemporada.isNotEmpty()) {
-                    item { Encabezado("De temporada en ${MESES_LARGOS[mesActual()]}") }
+                estado.error?.let { msg -> item { Aviso(msg, onActualizar) } }
+
+                if (portada && favoritos.isNotEmpty()) {
+                    item { EncabezadoSeccion("Mis favoritos") }
+                    items(favoritos, key = { "f-" + it.first.id }) { fila(it) }
+                }
+                if (portada && baratos.isNotEmpty()) {
+                    item { EncabezadoSeccion("Barato esta semana") }
+                    item {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(baratos, key = { "b-" + it.first.id }) { (p, r) -> TarjetaBarato(p, r) { onAbrirProducto(p.id) } }
+                        }
+                    }
+                }
+                if (portada && deTemporada.isNotEmpty()) {
+                    item { EncabezadoSeccion("De temporada en ${MESES_LARGOS[mesActual()]}") }
                     item { SeccionTemporada(deTemporada, onAbrirProducto) }
                 }
-                if (busqueda.isBlank() && cambios.isNotEmpty()) {
-                    item { Encabezado("Está caro, mejor cambia") }
+                if (portada && cambios.isNotEmpty()) {
+                    item { EncabezadoSeccion("Está caro, mejor cambia") }
                     item { SeccionCambios(cambios, onAbrirProducto) }
                 }
-                if (busqueda.isBlank() && (favoritos.isNotEmpty() || baratos.isNotEmpty() || cambios.isNotEmpty() || deTemporada.isNotEmpty())) {
-                    item { Encabezado("Todos los productos") }
+                item {
+                    EncabezadoSeccion(
+                        when {
+                            busqueda.isNotBlank() -> "Resultados (${filtrados.size})"
+                            filtro != Filtro.TODOS -> "${filtro.nombre} (${filtrados.size})"
+                            else -> "Todos los productos"
+                        },
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
-
-                items(filtrados, key = { it.first.id }) { (p, r) ->
-                    FilaProducto(p, r, onAbrirProducto)
-                }
+                items(filtrados, key = { it.first.id }) { fila(it) }
 
                 if (filtrados.isEmpty()) {
                     item {
-                        Text(
-                            "No encontramos \"$busqueda\" en ${estado.mercadoActual?.ciudad.orEmpty()}.",
-                            modifier = Modifier.padding(16.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(Modifier.padding(16.dp)) {
+                            Text(
+                                if (busqueda.isNotBlank()) "No encontramos \"$busqueda\" en ${estado.mercadoActual?.ciudad.orEmpty()}."
+                                else "No hay productos de ${filtro.nombre.lowercase()} en ${estado.mercadoActual?.ciudad.orEmpty()} esta semana.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = { busqueda = ""; filtro = Filtro.TODOS }) { Text("Ver todos los productos") }
+                        }
                     }
                 }
-                item {
-                    FuenteSniim("Precios de mayoreo por kg.", Modifier.padding(16.dp))
-                }
+                item { FuenteSniim("Precios de mayoreo por kg.", Modifier.padding(16.dp)) }
             }
         }
+    }
+}
+
+/** "Tomate verde, 12 pesos el kilo, 50 por ciento abajo de su promedio". */
+private fun descripcionPrecio(p: Producto, precio: Double, vsPromedio: Double?): String = buildString {
+    append(p.nombreVisible).append(", ").append(pesos(precio)).append(" el kilo")
+    vsPromedio?.let {
+        val r = it.roundToInt()
+        if (r != 0) append(", ${abs(r)} por ciento ${if (r < 0) "abajo" else "arriba"} de su promedio")
     }
 }
 
@@ -241,80 +282,78 @@ private fun TarjetaBarato(p: Producto, r: Resumen, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-        modifier = Modifier.width(150.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ),
+        modifier = Modifier.widthIn(min = 160.dp, max = 200.dp)
+            .semantics(mergeDescendants = true) { contentDescription = descripcionPrecio(p, r.actual.frec, r.vsPromedio) },
     ) {
         Column(Modifier.padding(14.dp)) {
-            InsigniaProducto(p, tamano = 48.dp, fondo = MaterialTheme.colorScheme.surfaceContainerLowest)
+            InsigniaProducto(p, tamano = 48.dp, fondo = fondoInsignia())
             Spacer(Modifier.height(10.dp))
             Text(
                 p.nombreVisible,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
+                minLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
-            Text(
-                "${pesos(r.actual.frec)}/kg",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
-            Text(
-                "${porcentaje(r.vsPromedio)} vs. promedio",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
+            Text("${pesos(r.actual.frec)}/kg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+            Text("${porcentaje(r.vsPromedio)} vs. su promedio", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
-private fun FilaProducto(p: Producto, r: Resumen, onAbrir: (String) -> Unit) {
+private fun FilaProducto(
+    p: Producto,
+    r: Resumen,
+    enMandado: Boolean,
+    onAbrir: (String) -> Unit,
+    onAgregar: () -> Unit,
+) {
     ListItem(
         leadingContent = { InsigniaProducto(p) },
-        headlineContent = { Text(p.nombreVisible, fontWeight = FontWeight.Medium) },
+        headlineContent = { Text(p.nombreVisible, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             val calidad = if (p.calidad.isBlank() || p.calidad == "Primera") "" else " · ${p.calidad}"
-            Text("${p.categoria}$calidad")
+            Text("${categoriaVisible(p.categoria)}$calidad")
         },
         trailingContent = {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    "${pesos(r.actual.frec)}/kg",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Cambio(r.cambioSemanal)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("${pesos(r.actual.frec)}/kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Cambio(r.cambioSemanal)
+                }
+                IconButton(onClick = onAgregar) {
+                    if (enMandado) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = "${p.nombreVisible} ya está en tu mandado", tint = MaterialTheme.colorScheme.primary)
+                    } else {
+                        Icon(Icons.Filled.AddShoppingCart, contentDescription = "Agregar ${p.nombreVisible} al mandado")
+                    }
+                }
             }
         },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.clickable { onAbrir(p.id) },
+        modifier = Modifier.clickable(onClickLabel = "Ver precio") { onAbrir(p.id) },
     )
 }
 
+/** Aviso de error (p. ej. sin conexión) con botón para reintentar. */
 @Composable
-private fun Encabezado(texto: String) {
-    Text(
-        texto,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp),
-    )
-}
-
-@Composable
-private fun Aviso(texto: String) {
+private fun Aviso(texto: String, onReintentar: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().padding(16.dp, 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        Text(texto, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(texto, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onReintentar) { Text("Reintentar") }
+        }
     }
 }
 
@@ -323,7 +362,14 @@ private fun Aviso(texto: String) {
 private fun SinDatos(estado: EstadoUi, onReintentar: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (estado.cargando) {
-            LoadingIndicator(Modifier.size(64.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                LoadingIndicator(Modifier.size(64.dp))
+                Text(
+                    "Descargando los precios de esta semana…",
+                    modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

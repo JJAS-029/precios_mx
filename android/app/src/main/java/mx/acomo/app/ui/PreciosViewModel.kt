@@ -264,6 +264,12 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
     /** Reemplaza el mandado actual por la lista guardada. */
     fun cargarLista(lista: ListaGuardada) = cambiarMandado { lista.articulos }
 
+    /** Deshacer al quitar un artículo: lo devuelve a su lugar (o al final). */
+    fun restaurarArticulo(articulo: ArticuloMandado, posicion: Int) = cambiarMandado { lista ->
+        if (lista.any { it.productoId == articulo.productoId }) lista
+        else lista.toMutableList().apply { add(posicion.coerceIn(0, size), articulo) }
+    }
+
     fun borrarLista(nombre: String) {
         val nuevas = _estado.value.listas.filterNot { it.nombre == nombre }
         almacen.listas = nuevas
@@ -302,6 +308,14 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
         AvisosPrecios.programar(getApplication())
     }
 
+    /** Deshacer de "Quitar" en Ajustes. */
+    fun volverASeguir(productoId: String, nombre: String) {
+        val nuevos = _estado.value.seguidos + (productoId to nombre)
+        almacen.seguidos = nuevos
+        _estado.update { it.copy(seguidos = nuevos) }
+        AvisosPrecios.programar(getApplication())
+    }
+
     fun dejarDeSeguir(productoId: String) {
         val nuevos = _estado.value.seguidos - productoId
         almacen.seguidos = nuevos
@@ -322,6 +336,13 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
         almacen.avisos = activo
         _estado.update { it.copy(avisos = activo) }
         AvisosPrecios.programar(getApplication())
+    }
+
+    /** Deshacer de "Guardar en Mis precios". */
+    fun deshacerUltimoRegistro() {
+        val nuevos = _estado.value.registros.dropLast(1)
+        _estado.update { it.copy(registros = nuevos) }
+        viewModelScope.launch { almacen.guardar(nuevos) }
     }
 
     fun borrarRegistro(id: Long) {

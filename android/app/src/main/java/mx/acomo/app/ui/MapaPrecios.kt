@@ -6,6 +6,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -92,11 +103,11 @@ fun TarjetaMapa(indice: Indice, productoId: String, mercado: Mercado) {
     val oscuro = fondoOscuro()
 
     Tarjeta {
-        Text("En el país", style = MaterialTheme.typography.titleSmall)
+        TituloTarjeta("En el país")
         Text(
-            "Precio típico: ${pesos(pais.tipico)}/kg (mediana de las centrales de abasto). " +
-                if (porCentral) "Toca una central." else "Toca un estado.",
-            style = MaterialTheme.typography.bodySmall,
+            "Precio típico: ${pesos(pais.tipico)}/kg (la mitad de las centrales de abasto vende más barato y la otra mitad, más caro). " +
+                if (porCentral) "Toca una central en el mapa o en la lista." else "Toca un estado en el mapa o en la lista.",
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -117,11 +128,14 @@ fun TarjetaMapa(indice: Indice, productoId: String, mercado: Mercado) {
             DetalleEstado(pais, estadoElegido, estadoElegido in conCentral)
         }
         Leyenda(oscuro, sinDatos = !porCentral)
-        TextButton(onClick = { verLista = !verLista }, contentPadding = PaddingValues(0.dp)) {
+        TextButton(onClick = { verLista = !verLista }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
             Text(if (verLista) "Ocultar lista" else if (porCentral) "Ver todas las centrales" else "Ver todos los estados")
+            Spacer(Modifier.width(4.dp))
+            Icon(if (verLista) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null)
         }
         if (verLista) {
-            if (porCentral) ListaCentrales(pais, mercado.id) else ListaEstados(pais, mercado.estado)
+            if (porCentral) ListaCentrales(pais, mercado.id, centralElegida) { centralElegida = it }
+            else ListaEstados(pais, mercado.estado, estadoElegido) { estadoElegido = it }
         }
     }
 }
@@ -149,13 +163,17 @@ private fun MapaMexico(
     onElegir: (String) -> Unit,
 ) {
     val trazos = rememberTrazos(mapa)
-    val separador = MaterialTheme.colorScheme.surfaceContainer
-    val sinDatos = MaterialTheme.colorScheme.outline
+    val separador = MaterialTheme.colorScheme.outline
+    val sinDatos = MaterialTheme.colorScheme.onSurfaceVariant
     val resalte = MaterialTheme.colorScheme.onSurface
+    val descripcion = "Mapa de México por estado. " + (elegido?.let { e ->
+        pais.estados[e]?.let { "$e: ${pesos(it.precio)} el kilo, ${comparacion(pais.diferencia(it))}." } ?: "$e: sin datos."
+    } ?: "") + " La lista de todos los estados está abajo."
     Canvas(
         modifier
             .fillMaxWidth()
             .aspectRatio(1f / mapa.alto)
+            .clearAndSetSemantics { contentDescription = descripcion }
             .pointerInput(mapa) {
                 detectTapGestures { p ->
                     mapa.estadoEn(p.x / size.width, p.y / size.width)?.let(onElegir)
@@ -175,7 +193,14 @@ private fun MapaMexico(
                     drawPath(trazo, sinDatos, style = Stroke(linea))
                 }
             }
-            trazos[elegido]?.let { drawPath(it, resalte, style = Stroke(linea * 2.5f)) }
+            trazos[elegido]?.let { trazo ->
+                drawPath(trazo, resalte, style = Stroke(linea * 2.5f))
+                // Estados chicos (Tlaxcala, CDMX…): un anillo alrededor para que se note cuál está elegido.
+                val caja = trazo.getBounds()
+                if (caja.width < 0.04f && caja.height < 0.04f) {
+                    drawCircle(resalte, radius = 0.035f, center = caja.center, style = Stroke(linea * 2f))
+                }
+            }
         }
     }
 }
@@ -192,9 +217,12 @@ private fun MapaCentrales(
 ) {
     val trazos = rememberTrazos(mapa)
     val fondo = MaterialTheme.colorScheme.surfaceContainerHighest
-    val bordes = MaterialTheme.colorScheme.outlineVariant
-    val anillo = MaterialTheme.colorScheme.surfaceContainer
+    val bordes = MaterialTheme.colorScheme.outline
+    val anillo = MaterialTheme.colorScheme.onSurface
     val resalte = MaterialTheme.colorScheme.onSurface
+    val descripcion = "Mapa de México con un punto por central de abasto. " +
+        (pais.mercados.find { it.first.id == elegida }?.let { (m, p) -> "${m.ciudad}: ${pesos(p)} el kilo, ${comparacion(pais.diferencia(p))}." } ?: "") +
+        " La lista de todas las centrales está abajo."
     // Las más caras se dibujan al final para que queden encima donde se enciman.
     val puntos = remember(mapa, pais) {
         pais.mercados.sortedBy { it.second }.map { (m, precio) -> Triple(m, precio, mapa.punto(m.lat, m.lon)) }
@@ -203,6 +231,7 @@ private fun MapaCentrales(
         modifier
             .fillMaxWidth()
             .aspectRatio(1f / mapa.alto)
+            .clearAndSetSemantics { contentDescription = descripcion }
             .pointerInput(puntos) {
                 detectTapGestures { p ->
                     val w = size.width
@@ -224,7 +253,7 @@ private fun MapaCentrales(
         val radio = 6.dp.toPx()
         puntos.forEach { (m, precio, xy) ->
             val c = Offset(xy.first * w, xy.second * w)
-            drawCircle(anillo, radius = radio + 2.dp.toPx(), center = c)
+            drawCircle(anillo, radius = radio + 1.dp.toPx(), center = c)
             drawCircle(ColoresMapa.de(pais.nivel(precio), oscuro), radius = radio, center = c)
             if (m.id == elegida) drawCircle(resalte, radius = radio + 3.dp.toPx(), center = c, style = Stroke(2.dp.toPx()))
         }
@@ -255,17 +284,23 @@ private fun comparacion(d: Double): String =
     else "${porcentaje(d).removePrefix("+").removePrefix("-")} ${if (d < 0) "más barato" else "más caro"} que lo típico"
 
 @Composable
-private fun ListaCentrales(pais: PreciosPais, propia: String) {
+private fun ListaCentrales(pais: PreciosPais, propia: String, elegida: String?, onElegir: (String) -> Unit) {
     pais.mercados.sortedBy { it.second }.forEach { (m, precio) ->
         val esPropia = m.id == propia
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .background(if (m.id == elegida) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
+                .selectable(selected = m.id == elegida, role = Role.Button) { onElegir(m.id) }
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
-                Text(m.ciudad, fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.bodyMedium)
-                Text(m.estado, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(m.ciudad + if (esPropia) " (tu central)" else "", fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.bodyMedium)
+                Text(m.estado, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(
                 pais.nivel(precio).texto,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 8.dp),
             )
@@ -304,49 +339,60 @@ private fun DetalleEstado(pais: PreciosPais, estado: String?, tieneCentral: Bool
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Leyenda(oscuro: Boolean, sinDatos: Boolean) {
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+    val borde = MaterialTheme.colorScheme.outline
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = 12.dp).clearAndSetSemantics {
+            contentDescription = "Leyenda: azul, más barato que lo típico; gris, como lo típico; rojo, más caro." +
+                if (sinDatos) " Solo contorno: sin datos." else ""
+        },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Más barato ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             NivelPrecio.entries.forEach { n ->
-                Box(Modifier.size(width = 28.dp, height = 12.dp).background(ColoresMapa.de(n, oscuro), RoundedCornerShape(3.dp)))
-            }
-            if (sinDatos) {
-                Spacer(Modifier.width(12.dp))
                 Box(
-                    Modifier.size(width = 28.dp, height = 12.dp)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)),
-                )
-                Text(
-                    " Sin datos",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Modifier.padding(horizontal = 1.dp).size(width = 22.dp, height = 12.dp)
+                        .background(ColoresMapa.de(n, oscuro), RoundedCornerShape(3.dp))
+                        .border(0.5.dp, borde, RoundedCornerShape(3.dp)),
                 )
             }
+            Text(" Más caro", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Row(Modifier.width((28 * 5 + 3 * 4).dp)) {
-            Text("Más barato", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
-            Text("Más caro", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (sinDatos) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(width = 22.dp, height = 12.dp).border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(3.dp)))
+                Text(" Sin datos", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
 
 /** La misma información en texto: no depende de distinguir colores. */
 @Composable
-private fun ListaEstados(pais: PreciosPais, propio: String) {
+private fun ListaEstados(pais: PreciosPais, propio: String, elegido: String?, onElegir: (String) -> Unit) {
     pais.estados.values.sortedBy { it.precio }.forEach { e: PrecioEstado ->
         val esPropio = e.estado == propio
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .background(if (e.estado == elegido) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
+                .selectable(selected = e.estado == elegido, role = Role.Button) { onElegir(e.estado) }
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                e.estado,
+                e.estado + if (esPropio) " (tu estado)" else "",
                 Modifier.weight(1f),
                 fontWeight = if (esPropio) FontWeight.Bold else FontWeight.Normal,
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
                 pais.nivel(e).texto,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 8.dp),
             )

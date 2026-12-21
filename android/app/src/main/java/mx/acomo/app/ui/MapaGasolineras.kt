@@ -5,7 +5,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import org.maplibre.android.camera.CameraUpdateFactory
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -53,19 +68,20 @@ private const val ESTILO_OSCURO = "https://tiles.openfreemap.org/styles/dark"
 private const val FUENTE = "gasolineras"
 private const val FUENTE_YO = "yo"
 private const val CAPA_PUNTOS = "gas-puntos"
-private const val DORADO = 0xFFF2B705.toInt()
+/** Dorado de las favoritas: más oscuro en modo claro para tener contraste (≥ 3:1) con el mapa claro. */
+private fun dorado(oscuro: Boolean) = if (oscuro) 0xFFF2B705.toInt() else 0xFF9A6B00.toInt()
 
 /**
- * Nivel de cada gasolinera por su lugar entre las que se ven (quintiles): con precios tan parecidos,
- * comparar contra el promedio dejaría casi todas en gris.
+ * Nivel de cada gasolinera según su precio entre los **precios distintos** que se ven: con muchas al mismo
+ * precio (p. ej. $23.99), ordenar por posición las dejaba casi todas en el mismo nivel.
  */
 fun nivelesPorRango(lista: List<GasolineraCercana>): Map<Int, NivelPrecio> {
     if (lista.isEmpty()) return emptyMap()
-    val ordenadas = lista.sortedBy { it.precio }
-    return ordenadas.withIndex().associate { (i, g) ->
-        // Las de igual precio quedan en el mismo nivel que la primera de ellas.
-        val rango = ordenadas.indexOfFirst { it.precio == g.precio }
-        g.estacion.i to NivelPrecio.entries[(rango * 5 / ordenadas.size).coerceIn(0, 4)]
+    val distintos = lista.map { it.precio }.distinct().sorted()
+    if (distintos.size == 1) return lista.associate { it.estacion.i to NivelPrecio.NORMAL }
+    return lista.associate { g ->
+        val posicion = distintos.indexOf(g.precio)
+        g.estacion.i to NivelPrecio.entries[(posicion * 5 / distintos.size).coerceIn(0, 4)]
     }
 }
 
@@ -81,6 +97,8 @@ fun MapaGasolineras(
     favoritas: Set<String>,
     elegida: Int?,
     onElegir: (Int?) -> Unit,
+    /** Hay una tarjeta abajo: el logo y la atribución del mapa suben para no quedar tapados. */
+    tarjetaAbierta: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val contexto = LocalContext.current
@@ -95,6 +113,9 @@ fun MapaGasolineras(
     val alElegir by rememberUpdatedState(onElegir)
     val colorTexto = if (oscuro) "#FFFFFF" else "#1A1C16"
     val colorHalo = if (oscuro) "#12140E" else "#FFFFFF"
+    // Borde de cada punto: oscuro en mapa claro (y al revés) para que hasta los tonos claros se distingan.
+    val colorBorde = if (oscuro) "#E2E3D8" else "#44483D"
+    val densidad = contexto.resources.displayMetrics.density
 
     DisposableEffect(ciclo) {
         val observador = LifecycleEventObserver { _, e ->
@@ -152,9 +173,9 @@ fun MapaGasolineras(
                         ),
                         PropertyFactory.circleStrokeColor(
                             Expression.switchCase(
-                                Expression.get("fav"), Expression.color(DORADO),
+                                Expression.get("fav"), Expression.color(dorado(oscuro)),
                                 Expression.get("sel"), Expression.color(android.graphics.Color.parseColor(colorTexto)),
-                                Expression.color(android.graphics.Color.parseColor(colorHalo)),
+                                Expression.color(android.graphics.Color.parseColor(colorBorde)),
                             ),
                         ),
                     ),
@@ -170,7 +191,7 @@ fun MapaGasolineras(
                         PropertyFactory.textColor(colorTexto),
                         PropertyFactory.textHaloColor(colorHalo),
                         PropertyFactory.textHaloWidth(1.5f),
-                    ).also { it.minZoom = 12f },
+                    ).also { it.minZoom = 11f },
                 )
                 m.addOnMapClickListener { p ->
                     val pt = m.projection.toScreenLocation(p)
@@ -198,6 +219,15 @@ fun MapaGasolineras(
         m.cameraPosition = CameraPosition.Builder().target(LatLng(centro.first, centro.second)).zoom(zoom).build()
     }
 
+    // Logo y atribución: arriba de la tarjeta cuando está abierta.
+    LaunchedEffect(mapa, tarjetaAbierta) {
+        val m = mapa ?: return@LaunchedEffect
+        val abajo = ((if (tarjetaAbierta) 150 else 8) * densidad).toInt()
+        val izq = (8 * densidad).toInt()
+        m.uiSettings.setLogoMargins(izq, 0, 0, abajo)
+        m.uiSettings.setAttributionMargins((92 * densidad).toInt(), 0, 0, abajo)
+    }
+
     // Puntos.
     LaunchedEffect(estilo, gasolineras, favoritas, elegida, oscuro) {
         val s = estilo ?: return@LaunchedEffect
@@ -219,20 +249,50 @@ fun MapaGasolineras(
         )
     }
 
-    AndroidView(factory = { vista }, modifier = modifier)
+    Box(modifier) {
+        AndroidView(
+            factory = { vista },
+            modifier = Modifier.fillMaxSize().semantics {
+                contentDescription = "Mapa de gasolineras. Para escuchar los precios usa la vista de lista."
+            },
+        )
+        // Acercar, alejar y volver al centro, sin depender de pellizcar.
+        Column(
+            Modifier.align(Alignment.TopEnd).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SmallFloatingActionButton(onClick = { mapa?.animateCamera(CameraUpdateFactory.zoomIn()) }) {
+                Icon(Icons.Filled.Add, contentDescription = "Acercar mapa")
+            }
+            SmallFloatingActionButton(onClick = { mapa?.animateCamera(CameraUpdateFactory.zoomOut()) }) {
+                Icon(Icons.Filled.Remove, contentDescription = "Alejar mapa")
+            }
+            SmallFloatingActionButton(onClick = {
+                val zoom = 13.8 - ln(radioKm) / ln(2.0)
+                mapa?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(centro.first, centro.second), zoom))
+            }) { Icon(Icons.Filled.CenterFocusStrong, contentDescription = "Volver al centro") }
+        }
+    }
 }
 
 /** Leyenda: los cinco colores y qué significan, más el borde dorado de las favoritas. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun LeyendaGasolineras(modifier: Modifier = Modifier) {
     val oscuro = fondoOscuro()
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val borde = MaterialTheme.colorScheme.outline
+    FlowRow(
+        modifier.clearAndSetSemantics { contentDescription = "Leyenda: azul, más barata; rojo, más cara; borde dorado, favorita." },
+        verticalArrangement = Arrangement.Center,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         Text("Más barata", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         NivelPrecio.entries.forEach { n ->
-            Box(Modifier.size(12.dp).background(ColoresMapa.de(n, oscuro), CircleShape))
+            Box(Modifier.padding(top = 2.dp).size(12.dp).background(ColoresMapa.de(n, oscuro), CircleShape).border(1.dp, borde, CircleShape))
         }
         Text("Más cara", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Box(Modifier.size(12.dp).border(2.dp, Color(DORADO), CircleShape))
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.padding(top = 2.dp).size(12.dp).border(2.dp, Color(dorado(oscuro)), CircleShape))
         Text("Favorita", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

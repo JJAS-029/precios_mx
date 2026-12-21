@@ -194,6 +194,8 @@ fun sugerenciasCambio(todos: List<Producto>, max: Int = 3): List<SugerenciaCambi
     }
         .sortedByDescending { it.ventaja }
         .distinctBy { it.caro.nombre }
+        // El mismo sustituto no se repite (p. ej. tomate verde para jitomate bola y saladette).
+        .distinctBy { it.alternativa.producto.nombreBase() }
         .take(max)
 
 // ------------------------------------------------------------------ mercados

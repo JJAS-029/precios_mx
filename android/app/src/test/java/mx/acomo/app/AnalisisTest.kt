@@ -138,12 +138,15 @@ class AnalisisTest {
         assertEquals("ayer a las 7:05", revisadoGasolina("2026-11-17T13:05:00+00:00", ahora))
         assertEquals("el dom 15 nov a las 7:05", revisadoGasolina("2026-11-15T13:05:00+00:00", ahora))
         assertEquals("", revisadoGasolina("no es fecha", ahora))
+        assertEquals("hoy a las 7:05 a. m.", revisadoGasolina("2026-11-18T13:05:00+00:00", ahora, h24 = false))
+        assertEquals("hoy a las 5:30 p. m.", revisadoGasolina("2026-11-18T23:30:00+00:00", ahora, h24 = false))
+        assertEquals("hoy a las 12:00 p. m.", revisadoGasolina("2026-11-18T18:00:00+00:00", ahora, h24 = false))
     }
 
     @Test fun temporada() {
-        assertEquals("dic–mar", rangoMeses(listOf(0, 1, 2, 11)))
-        assertEquals("abr y ago", rangoMeses(listOf(3, 7)))
-        assertEquals("ene, may–jun y nov", rangoMeses(listOf(0, 4, 5, 10)))
+        assertEquals("diciembre a marzo", rangoMeses(listOf(0, 1, 2, 11)))
+        assertEquals("abril y agosto", rangoMeses(listOf(3, 7)))
+        assertEquals("enero, mayo a junio y noviembre", rangoMeses(listOf(0, 4, 5, 10)))
         assertEquals("todo el año", rangoMeses((0..11).toList()))
         assertEquals("", rangoMeses(emptyList()))
 
@@ -163,7 +166,7 @@ class AnalisisTest {
         assertTrue(tem.empiezan(listOf(m, j), mes = 11).isEmpty())
         val (titulo, lineas) = textoTemporada(tem.empiezan(listOf(m, j), mes = 10), tem)
         assertEquals("Empieza la temporada de mandarina", titulo)
-        assertEquals("Mandarina: suele bajar 10% (temporada: nov–feb)", lineas.single())
+        assertEquals("Mandarina: suele bajar 10% (temporada: noviembre a febrero)", lineas.single())
     }
 
     @Test fun mapaPorEstado() {

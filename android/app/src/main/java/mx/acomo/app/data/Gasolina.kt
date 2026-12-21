@@ -86,9 +86,12 @@ fun distancia(km: Double): String = when {
  * Cuándo se revisaron los precios en la CNE, en hora local: "hoy a las 7:12", "ayer a las 7:12" o
  * "el mar 17 nov a las 7:12". Vacío si la fecha no es válida.
  */
-fun revisadoGasolina(iso: String, ahora: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): String {
+fun revisadoGasolina(iso: String, ahora: java.time.ZonedDateTime = java.time.ZonedDateTime.now(), h24: Boolean = true): String {
     val f = runCatching { java.time.OffsetDateTime.parse(iso).atZoneSameInstant(ahora.zone) }.getOrNull() ?: return ""
-    val hora = "${f.hour}:${f.minute.toString().padStart(2, '0')}"
+    val minutos = f.minute.toString().padStart(2, '0')
+    // Como el reloj del teléfono: "17:36" o "5:36 p. m.".
+    val hora = if (h24) "${f.hour}:$minutos"
+    else "${(f.hour + 11) % 12 + 1}:$minutos ${if (f.hour < 12) "a. m." else "p. m."}"
     return when (java.time.temporal.ChronoUnit.DAYS.between(f.toLocalDate(), ahora.toLocalDate())) {
         0L -> "hoy a las $hora"
         1L -> "ayer a las $hora"

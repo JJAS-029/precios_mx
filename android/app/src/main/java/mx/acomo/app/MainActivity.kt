@@ -2,38 +2,77 @@ package mx.acomo.app
 
 import android.graphics.Color
 import android.os.Bundle
-import androidx.activity.SystemBarStyle
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.outlined.LocalGasStation
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import mx.acomo.app.data.alternativas
-import mx.acomo.app.data.indice
 import mx.acomo.app.data.fechaDatos
+import mx.acomo.app.data.indice
+import mx.acomo.app.ui.Avisos
+import mx.acomo.app.ui.BannerAnuncio
+import mx.acomo.app.ui.LocalAvisos
 import mx.acomo.app.ui.PantallaAjustes
 import mx.acomo.app.ui.PantallaDetalle
 import mx.acomo.app.ui.PantallaGasolina
-import mx.acomo.app.ui.PantallaMandado
 import mx.acomo.app.ui.PantallaLista
+import mx.acomo.app.ui.PantallaMandado
 import mx.acomo.app.ui.PantallaMercados
 import mx.acomo.app.ui.PantallaMisPrecios
 import mx.acomo.app.ui.PreciosViewModel
+import mx.acomo.app.ui.articuloNuevo
 import mx.acomo.app.ui.theme.ModoTema
 import mx.acomo.app.ui.theme.TemaAcomo
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Producto a abrir desde una notificación; se consume una sola vez (no en recreaciones).
+        val productoInicial = if (savedInstanceState == null) intent.getStringExtra(AvisosPrecios.EXTRA_PRODUCTO) else null
         setContent {
             val vm: PreciosViewModel = viewModel()
             val estado by vm.estado.collectAsStateWithLifecycle()
@@ -48,140 +87,217 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = estilo, navigationBarStyle = estilo)
             }
             TemaAcomo(estilo = estado.estilo, modo = estado.modo, plus = estado.plus) {
-                App(vm, productoInicial = intent.getStringExtra(AvisosPrecios.EXTRA_PRODUCTO))
+                App(vm, productoInicial)
             }
         }
     }
 }
 
+/** Destinos de la barra inferior. */
+private enum class Pestana(val nombre: String, val icono: ImageVector, val iconoElegido: ImageVector) {
+    PRECIOS("Precios", Icons.Outlined.Storefront, Icons.Filled.Storefront),
+    MANDADO("Mandado", Icons.Outlined.ShoppingCart, Icons.Filled.ShoppingCart),
+    GASOLINA("Gasolina", Icons.Outlined.LocalGasStation, Icons.Filled.LocalGasStation),
+}
+
+/** Pantallas que se abren encima de las pestañas: "detalle/<id>", "ajustes", "misprecios", "mercados". */
+private const val DETALLE = "detalle/"
+
 @Composable
 private fun App(vm: PreciosViewModel, productoInicial: String?) {
     val estado by vm.estado.collectAsStateWithLifecycle()
-    var productoId by rememberSaveable { mutableStateOf(productoInicial) }
-    var misPrecios by rememberSaveable { mutableStateOf(false) }
-    var elegirMercado by rememberSaveable { mutableStateOf(false) }
-    var ajustes by rememberSaveable { mutableStateOf(false) }
-    var mandado by rememberSaveable { mutableStateOf(false) }
-    var gasolina by rememberSaveable { mutableStateOf(false) }
+    var pestana by rememberSaveable { mutableStateOf(Pestana.PRECIOS) }
+    // Pila de pantallas encima de la pestaña; "atrás" quita la de arriba (p. ej. vuelve al producto anterior).
+    val pila = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
+        mutableStateListOf<String>()
+    }
+    // Conserva búsqueda y posición de cada pestaña mientras hay pantallas encima.
+    val guardado = rememberSaveableStateHolder()
+    val avisosHost = remember { SnackbarHostState() }
+    val alcance = rememberCoroutineScope()
+    val avisos = remember {
+        Avisos { mensaje, accion, onAccion ->
+            alcance.launch {
+                avisosHost.currentSnackbarData?.dismiss()
+                val r = avisosHost.showSnackbar(
+                    mensaje, actionLabel = accion, withDismissAction = accion == null,
+                    duration = if (accion != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+                if (r == SnackbarResult.ActionPerformed) onAccion?.invoke()
+            }
+        }
+    }
+    LaunchedEffect(Unit) { productoInicial?.let { pila.add(DETALLE + it) } }
 
-    val producto = productoId?.let { id -> estado.datosActuales?.productos?.find { it.id == id } }
+    fun abrir(ruta: String) = pila.add(ruta)
+    fun irA(p: Pestana) { pila.clear(); pestana = p }
+    val arriba = pila.lastOrNull()
+
+    BackHandler(enabled = pila.isNotEmpty() || pestana != Pestana.PRECIOS) {
+        if (pila.isNotEmpty()) pila.removeAt(pila.lastIndex) else pestana = Pestana.PRECIOS
+    }
+
     val indice = estado.indice
     val mercado = estado.mercadoActual
 
-    when {
-        estado.mercado == null || elegirMercado -> {
-            val primeraVez = estado.mercado == null
-            if (!primeraVez) BackHandler { elegirMercado = false }
+    CompositionLocalProvider(LocalAvisos provides avisos) {
+        // Primera vez: elegir mercado antes que nada.
+        if (estado.mercado == null || arriba == "mercados") {
             PantallaMercados(
                 indice = indice,
                 seleccionado = estado.mercado,
                 error = estado.error,
-                onElegir = { id ->
-                    vm.elegirMercado(id)
-                    elegirMercado = false
-                    productoId = null
-                },
-                onVolver = if (primeraVez) null else ({ elegirMercado = false }),
+                onElegir = { id -> vm.elegirMercado(id); pila.clear() },
+                onVolver = if (estado.mercado == null) null else ({ pila.removeAt(pila.lastIndex) }),
                 onReintentar = vm::actualizar,
             )
+            return@CompositionLocalProvider
         }
-        producto != null && indice != null && mercado != null -> {
-            BackHandler { productoId = null }
-            PantallaDetalle(
-                indice = indice,
-                producto = producto,
-                mercado = mercado,
-                ultimoLugar = estado.ultimoLugar,
-                fechaDatos = estado.datosActuales?.fechaDatos.orEmpty(),
-                onGuardarPrecio = { precio, mayoreo, lugar -> vm.guardarPrecio(producto, precio, mayoreo, lugar) },
-                alternativas = remember(producto, estado.datosActuales) {
-                    alternativas(producto, estado.datosActuales?.productos.orEmpty())
-                },
-                onAbrirProducto = { productoId = it },
-                enMandado = estado.mandado.find { it.productoId == producto.id },
-                onPonerEnMandado = { vm.ponerEnMandado(producto, it) },
-                onAbrirMandado = { productoId = null; mandado = true },
-                seguido = producto.id in estado.seguidos,
-                onSeguir = { vm.seguir(producto, it) },
-                favorito = producto.id in estado.favoritos,
-                onFavorito = { vm.cambiarFavorito(producto) },
-                temporada = estado.temporada?.indice(producto.id),
-                aniosTemporada = estado.temporada?.desde?.take(4)?.toIntOrNull()
-                    ?.let { "${java.time.LocalDate.now().year - it} años" } ?: "varios años",
-                onVolver = { productoId = null },
-            )
+
+        Scaffold(
+            snackbarHost = { SnackbarHost(avisosHost) },
+            bottomBar = {
+                if (arriba == null) {
+                    Column {
+                        BannerAnuncio(estado.plus)
+                        NavigationBar {
+                            Pestana.entries.forEach { p ->
+                                val elegida = p == pestana
+                                NavigationBarItem(
+                                    selected = elegida,
+                                    onClick = { irA(p) },
+                                    label = { Text(p.nombre) },
+                                    icon = {
+                                        val n = estado.mandado.size
+                                        if (p == Pestana.MANDADO && n > 0) {
+                                            BadgedBox(badge = { Badge { Text("$n") } }) {
+                                                Icon(if (elegida) p.iconoElegido else p.icono, contentDescription = null)
+                                            }
+                                        } else {
+                                            Icon(if (elegida) p.iconoElegido else p.icono, contentDescription = null)
+                                        }
+                                    },
+                                    modifier = if (p == Pestana.MANDADO && estado.mandado.isNotEmpty()) {
+                                        Modifier.semantics { contentDescription = "Mandado, ${estado.mandado.size} productos" }
+                                    } else Modifier,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+        ) { relleno ->
+            Box(Modifier.fillMaxSize().padding(relleno).consumeWindowInsets(relleno)) {
+                when {
+                    arriba != null && arriba.startsWith(DETALLE) -> {
+                        val id = arriba.removePrefix(DETALLE)
+                        val producto = estado.datosActuales?.productos?.find { it.id == id }
+                        if (producto != null && indice != null && mercado != null) {
+                            PantallaDetalle(
+                                indice = indice,
+                                producto = producto,
+                                mercado = mercado,
+                                ultimoLugar = estado.ultimoLugar,
+                                fechaDatos = estado.datosActuales?.fechaDatos.orEmpty(),
+                                onGuardarPrecio = { precio, mayoreo, lugar -> vm.guardarPrecio(producto, precio, mayoreo, lugar) },
+                                onDeshacerGuardado = vm::deshacerUltimoRegistro,
+                                onVerMisPrecios = { abrir("misprecios") },
+                                alternativas = remember(producto, estado.datosActuales) {
+                                    alternativas(producto, estado.datosActuales?.productos.orEmpty())
+                                },
+                                onAbrirProducto = { abrir(DETALLE + it) },
+                                enMandado = estado.mandado.find { it.productoId == producto.id },
+                                onPonerEnMandado = { vm.ponerEnMandado(producto, it) },
+                                onAbrirMandado = { irA(Pestana.MANDADO) },
+                                seguido = producto.id in estado.seguidos,
+                                onSeguir = { vm.seguir(producto, it) },
+                                favorito = producto.id in estado.favoritos,
+                                onFavorito = { vm.cambiarFavorito(producto) },
+                                temporada = estado.temporada?.indice(producto.id),
+                                aniosTemporada = estado.temporada?.desde?.take(4)?.toIntOrNull()
+                                    ?.let { "${java.time.LocalDate.now().year - it} años" } ?: "varios años",
+                                onVolver = { pila.removeAt(pila.lastIndex) },
+                            )
+                        } else {
+                            // Los datos aún cargan (p. ej. al abrir desde una notificación).
+                            PantallaLista(
+                                estado = estado, onCambiarMercado = {}, onActualizar = vm::actualizar,
+                                onAbrirProducto = {}, onAbrirMisPrecios = {}, onAbrirAjustes = {}, onAgregarMandado = {},
+                            )
+                        }
+                    }
+                    arriba == "ajustes" -> {
+                        val compra by vm.compra.collectAsStateWithLifecycle()
+                        LaunchedEffect(Unit) { vm.refrescarCompras() }
+                        PantallaAjustes(
+                            estilo = estado.estilo,
+                            modo = estado.modo,
+                            plus = estado.plus,
+                            compra = compra,
+                            onComprar = vm::comprarPlus,
+                            onLimpiarMensajeCompra = vm::limpiarMensajeCompra,
+                            avisos = estado.avisos,
+                            seguidos = estado.seguidos,
+                            onAvisos = vm::cambiarAvisos,
+                            onDejarDeSeguir = vm::dejarDeSeguir,
+                            onVolverASeguir = vm::volverASeguir,
+                            avisosTemporada = estado.avisosTemporada,
+                            onAvisosTemporada = vm::cambiarAvisosTemporada,
+                            onPermiso = vm::permisoNotificacionesCambio,
+                            onEstilo = vm::elegirEstilo,
+                            onModo = vm::elegirModo,
+                            onCambiarPlus = vm::cambiarPlus,
+                            onVolver = { pila.removeAt(pila.lastIndex) },
+                        )
+                    }
+                    arriba == "misprecios" -> PantallaMisPrecios(
+                        registros = estado.registros,
+                        mercados = indice?.mercados.orEmpty().associate { it.id to "${it.nombre}, ${it.ciudad}" },
+                        onBorrar = vm::borrarRegistro,
+                        onAbrirProducto = { abrir(DETALLE + it) },
+                        onVerProductos = { irA(Pestana.PRECIOS) },
+                        onVolver = { pila.removeAt(pila.lastIndex) },
+                    )
+                    else -> guardado.SaveableStateProvider(pestana.name) {
+                        when (pestana) {
+                            Pestana.PRECIOS -> PantallaLista(
+                                estado = estado,
+                                onCambiarMercado = { abrir("mercados") },
+                                onActualizar = vm::actualizar,
+                                onAbrirProducto = { abrir(DETALLE + it) },
+                                onAbrirMisPrecios = { abrir("misprecios") },
+                                onAbrirAjustes = { abrir("ajustes") },
+                                onAgregarMandado = { p -> vm.ponerEnMandado(p, articuloNuevo(p)) },
+                            )
+                            Pestana.MANDADO -> PantallaMandado(
+                                articulos = estado.mandado,
+                                productos = estado.datosActuales?.productos.orEmpty(),
+                                mercado = mercado?.ciudad.orEmpty(),
+                                listas = estado.listas,
+                                onCambiar = vm::cambiarArticulo,
+                                onRestaurar = vm::restaurarArticulo,
+                                onAbrirProducto = { abrir(DETALLE + it) },
+                                onVaciar = vm::vaciarMandado,
+                                onGuardarLista = vm::guardarLista,
+                                onCargarLista = vm::cargarLista,
+                                onBorrarLista = vm::borrarLista,
+                                onAgregarProductos = { irA(Pestana.PRECIOS) },
+                            )
+                            Pestana.GASOLINA -> PantallaGasolina(
+                                datos = estado.gasolina,
+                                cargando = estado.cargandoGasolina,
+                                error = estado.errorGasolina,
+                                mercado = mercado,
+                                favoritas = estado.gasolinerasFavoritas,
+                                onFavorita = vm::cambiarGasolineraFavorita,
+                                onCargar = { vm.cargarGasolina() },
+                            )
+                        }
+                    }
+                }
+            }
         }
-        mandado -> {
-            BackHandler { mandado = false }
-            PantallaMandado(
-                articulos = estado.mandado,
-                productos = estado.datosActuales?.productos.orEmpty(),
-                mercado = mercado?.ciudad.orEmpty(),
-                listas = estado.listas,
-                onCambiar = vm::cambiarArticulo,
-                onAbrirProducto = { productoId = it },
-                onVaciar = vm::vaciarMandado,
-                onGuardarLista = vm::guardarLista,
-                onCargarLista = vm::cargarLista,
-                onBorrarLista = vm::borrarLista,
-                onVolver = { mandado = false },
-            )
-        }
-        gasolina -> {
-            BackHandler { gasolina = false }
-            PantallaGasolina(
-                datos = estado.gasolina,
-                cargando = estado.cargandoGasolina,
-                error = estado.errorGasolina,
-                mercado = mercado,
-                favoritas = estado.gasolinerasFavoritas,
-                onFavorita = vm::cambiarGasolineraFavorita,
-                onCargar = { vm.cargarGasolina() },
-                onVolver = { gasolina = false },
-            )
-        }
-        ajustes -> {
-            BackHandler { ajustes = false }
-            val compra by vm.compra.collectAsStateWithLifecycle()
-            LaunchedEffect(Unit) { vm.refrescarCompras() }
-            PantallaAjustes(
-                estilo = estado.estilo,
-                modo = estado.modo,
-                plus = estado.plus,
-                compra = compra,
-                onComprar = vm::comprarPlus,
-                onLimpiarMensajeCompra = vm::limpiarMensajeCompra,
-                avisos = estado.avisos,
-                seguidos = estado.seguidos,
-                onAvisos = vm::cambiarAvisos,
-                onDejarDeSeguir = vm::dejarDeSeguir,
-                avisosTemporada = estado.avisosTemporada,
-                onAvisosTemporada = vm::cambiarAvisosTemporada,
-                onPermiso = vm::permisoNotificacionesCambio,
-                onEstilo = vm::elegirEstilo,
-                onModo = vm::elegirModo,
-                onCambiarPlus = vm::cambiarPlus,
-                onVolver = { ajustes = false },
-            )
-        }
-        misPrecios -> {
-            BackHandler { misPrecios = false }
-            PantallaMisPrecios(
-                registros = estado.registros,
-                mercados = indice?.mercados.orEmpty().associate { it.id to "${it.nombre}, ${it.ciudad}" },
-                onBorrar = vm::borrarRegistro,
-                onVolver = { misPrecios = false },
-            )
-        }
-        else -> PantallaLista(
-            estado = estado,
-            onCambiarMercado = { elegirMercado = true },
-            onActualizar = vm::actualizar,
-            onAbrirProducto = { productoId = it },
-            onAbrirMisPrecios = { misPrecios = true },
-            onAbrirAjustes = { ajustes = true },
-            onAbrirMandado = { mandado = true },
-            onAbrirGasolina = { gasolina = true },
-        )
     }
 }
+
+private fun <T> List<T>.toMutableStateList() = mutableStateListOf<T>().also { it.addAll(this) }

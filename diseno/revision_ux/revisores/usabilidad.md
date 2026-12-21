@@ -16,7 +16,7 @@ esta revisión.
 # Material
 * Documento a revisar (completo): `diseno/revision_ux/app_para_revision.md`
 * Estándar: `diseno/revision_ux/estandar_ux_movil.md` (tu área está indicada abajo)
-* Capturas: `diseno/revision_ux/capturas/*.png` (míralas todas)
+* Capturas: `diseno/revision_ux/capturas/ronda2/*.png` (míralas todas)
 * Código de la interfaz: `android/app/src/main/java/mx/acomo/app/ui/*.kt` y `android/app/src/main/java/mx/acomo/app/MainActivity.kt`
 
 # Rol

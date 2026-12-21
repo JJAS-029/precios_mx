@@ -9,7 +9,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -53,7 +65,7 @@ fun TarjetaGrafica(producto: Producto, mercado: String) {
     var periodo by rememberSaveable(producto.id) { mutableStateOf(Periodo.TRIMESTRE) }
     val serie = remember(producto, periodo) { producto.serieUltimas(periodo.semanas) }
     Tarjeta {
-        Text("¿Cómo ha cambiado en $mercado?", style = MaterialTheme.typography.titleSmall)
+        TituloTarjeta("¿Cómo ha cambiado en $mercado?")
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Periodo.entries.forEachIndexed { i, p ->
                 SegmentedButton(
@@ -61,7 +73,7 @@ fun TarjetaGrafica(producto: Producto, mercado: String) {
                     onClick = { periodo = p },
                     shape = SegmentedButtonDefaults.itemShape(i, Periodo.entries.size),
                     icon = {},
-                ) { Text(p.etiqueta, maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+                ) { Text(p.etiqueta, maxLines = 1, style = MaterialTheme.typography.labelLarge) }
             }
         }
         if (serie.size >= 2) {
@@ -116,32 +128,48 @@ fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier) {
     val anillo = MaterialTheme.colorScheme.surfaceContainer
 
     Column(modifier) {
-        // Lectura de la semana tocada (o de la última).
+        // Lectura de la semana tocada (o de la última), con flechas para recorrer semana por semana.
         val i = elegido ?: serie.lastIndex
         val s = serie[i]
         val rango = if (s.min != null && s.max != null && s.min != s.max) " · rango ${pesos(s.min)}–${pesos(s.max)}" else ""
-        Text(
-            "Semana del ${etiquetaSemana(s.semana)}: ${pesos(s.frec)}/kg$rango",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(pesos(yMax), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { elegido = (i - 1).coerceAtLeast(0) }, enabled = i > 0) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Semana anterior")
+            }
+            Text(
+                "Semana del ${etiquetaSemana(s.semana)}: ${pesos(s.frec)}/kg$rango",
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            IconButton(onClick = { elegido = (i + 1).coerceAtMost(serie.lastIndex) }, enabled = i < serie.lastIndex) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Semana siguiente")
+            }
+        }
+        Text(pesos(yMax), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+        val resumen = "Gráfica de ${serie.size} semanas. Precio más bajo ${pesos(bajos.min())}, más alto ${pesos(altos.max())}. " +
+            "Usa los botones de semana anterior y siguiente para recorrerla."
         Canvas(
             Modifier
                 .fillMaxWidth()
                 .height(160.dp)
+                .clearAndSetSemantics { contentDescription = resumen }
                 .pointerInput(serie) {
-                    fun indice(x: Float) = ((x / size.width) * (serie.size - 1)).roundToInt().coerceIn(0, serie.lastIndex)
+                    val margen = 8.dp.toPx()
+                    fun indice(x: Float) = (((x - margen) / (size.width - 2 * margen)) * (serie.size - 1)).roundToInt().coerceIn(0, serie.lastIndex)
                     detectTapGestures { elegido = indice(it.x) }
                 }
                 .pointerInput(serie) {
-                    fun indice(x: Float) = ((x / size.width) * (serie.size - 1)).roundToInt().coerceIn(0, serie.lastIndex)
+                    val margen = 8.dp.toPx()
+                    fun indice(x: Float) = (((x - margen) / (size.width - 2 * margen)) * (serie.size - 1)).roundToInt().coerceIn(0, serie.lastIndex)
                     detectDragGestures(onDragEnd = {}) { cambio, _ -> elegido = indice(cambio.position.x) }
                 },
         ) {
-            val paso = size.width / (serie.size - 1)
-            fun x(i: Int) = i * paso
-            fun y(v: Double) = (size.height * (1 - (v - yMin) / (yMax - yMin))).toFloat()
+            // Margen a los lados para que el punto de la primera y la última semana no se corte.
+            val margen = 8.dp.toPx()
+            val paso = (size.width - 2 * margen) / (serie.size - 1)
+            fun x(i: Int) = margen + i * paso
+            fun y(v: Double) = (margen + (size.height - 2 * margen) * (1 - (v - yMin) / (yMax - yMin))).toFloat()
 
             drawLine(ejes, Offset(0f, size.height), Offset(size.width, size.height))
             drawLine(ejes, Offset(0f, 0f), Offset(size.width, 0f))
@@ -166,7 +194,7 @@ fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier) {
             drawCircle(anillo, radius = 7.dp.toPx(), center = punto)
             drawCircle(linea, radius = 5.dp.toPx(), center = punto)
         }
-        Text(pesos(yMin), style = MaterialTheme.typography.labelSmall)
+        Text(pesos(yMin), style = MaterialTheme.typography.labelMedium)
         // Con el año si el periodo cruza de un año a otro ("17 nov 2025" … "9 nov 2026").
         val anio = { s: String -> lunesDeSemana(s).year }
         val conAnio = anio(serie.first().semana) != anio(serie.last().semana)
@@ -176,5 +204,12 @@ fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier) {
             Spacer(Modifier.weight(1f))
             Text(etiqueta(serie.last().semana), style = MaterialTheme.typography.labelSmall)
         }
+        Text(
+            "Toca o desliza sobre la gráfica para ver cada semana. La línea es el precio más común; " +
+                "la franja sombreada va del mínimo al máximo.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }

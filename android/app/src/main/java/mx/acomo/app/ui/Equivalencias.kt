@@ -15,6 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,16 +43,20 @@ fun TarjetaAlternativas(
     if (alternativas.isEmpty()) return
     val mejor = alternativas.first()
     val conviene = resumen.vsPromedio >= UMBRAL_CARO && mejor.resumen.vsPromedio <= UMBRAL_ALTERNATIVA
+    // Bajo "Está caro, mejor cambia" solo van sustitutos que de verdad convienen (más baratos que este, contra
+    // su promedio y en pesos); los demás se quedan para "También te sirve".
+    val mostradas = if (conviene) {
+        alternativas.filter { it.resumen.vsPromedio <= UMBRAL_ALTERNATIVA && it.resumen.actual.frec <= resumen.actual.frec * 1.2 }
+            .ifEmpty { listOf(mejor) }
+    } else alternativas
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
     ) {
         Column(Modifier.padding(vertical = 16.dp)) {
-            Text(
-                if (conviene) "💡 Está caro, mejor cambia" else "También te sirve",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+            TituloTarjeta(
+                if (conviene) "Está caro, mejor cambia" else "También te sirve",
                 color = if (conviene) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
@@ -62,7 +69,7 @@ fun TarjetaAlternativas(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            alternativas.forEach { a ->
+            mostradas.forEach { a ->
                 FilaAlternativa(a.producto, a.resumen, a.motivo) { onAbrir(a.producto.id) }
             }
             Text(
@@ -77,15 +84,18 @@ fun TarjetaAlternativas(
 @Composable
 private fun FilaAlternativa(p: Producto, r: Resumen, motivo: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Ver precio", onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
         InsigniaProducto(p, tamano = 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(p.nombreVisible, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p.nombreVisible, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(motivo, style = MaterialTheme.typography.labelMedium)
         }
+        Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text("${pesos(r.actual.frec)}/kg", fontWeight = FontWeight.Bold)
             VsPromedio(r.vsPromedio)
@@ -93,7 +103,10 @@ private fun FilaAlternativa(p: Producto, r: Resumen, motivo: String, onClick: ()
     }
 }
 
-/** En la lista: "Está caro → mejor compra…". */
+/**
+ * En la lista: "Jitomate bola $115 (+33 %) → mejor tomate verde $12 (-50 %)". Al tocar se abre el sustituto,
+ * que es lo que se recomienda.
+ */
 @Composable
 fun SeccionCambios(sugerencias: List<SugerenciaCambio>, onAbrir: (String) -> Unit) {
     Card(
@@ -103,26 +116,35 @@ fun SeccionCambios(sugerencias: List<SugerenciaCambio>, onAbrir: (String) -> Uni
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
             sugerencias.forEach { s ->
+                val alt = s.alternativa
                 Row(
-                    Modifier.fillMaxWidth().clickable { onAbrir(s.alternativa.producto.id) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth()
+                        .clickable(onClickLabel = "Ver ${alt.producto.nombreVisible}") { onAbrir(alt.producto.id) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "${s.caro.nombreVisible} está caro, a ${pesos(s.resumenCaro.actual.frec)} el kilo. " +
+                                "Mejor ${alt.producto.nombreVisible}, a ${pesos(alt.resumen.actual.frec)} el kilo."
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(s.caro.nombreVisible, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        VsPromedio(s.resumenCaro.vsPromedio)
-                    }
-                    Text("→", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 8.dp))
-                    InsigniaProducto(s.alternativa.producto, tamano = 36.dp)
-                    Spacer(Modifier.width(8.dp))
+                    InsigniaProducto(alt.producto, tamano = 40.dp)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            s.alternativa.producto.nombreVisible,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            "${s.caro.nombreVisible} ${pesos(s.resumenCaro.actual.frec)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        VsPromedio(s.alternativa.resumen.vsPromedio)
+                        VsPromedio(s.resumenCaro.vsPromedio)
+                        Text(
+                            "Mejor: ${alt.producto.nombreVisible} ${pesos(alt.resumen.actual.frec)}",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        VsPromedio(alt.resumen.vsPromedio)
                     }
                 }
             }
@@ -143,5 +165,13 @@ private fun VsPromedio(valor: Double) {
         valor <= -0.5 -> mx.acomo.app.ui.theme.ColorBaja
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Text(texto, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = color)
+    val hablado = when {
+        valor >= 0.5 -> "${porcentaje(valor).removePrefix("+")} arriba de su promedio"
+        valor <= -0.5 -> "${porcentaje(valor).removePrefix("-")} abajo de su promedio"
+        else -> "en su promedio"
+    }.replace("%", " por ciento")
+    Text(
+        texto, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = color,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = hablado },
+    )
 }

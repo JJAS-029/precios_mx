@@ -2,6 +2,8 @@
 workRuntime = "2.12.0"
 billing = "8.3.0"
 maplibre = "13.7.1"
+# Iconos de Material (la librería quedó fija en 1.7.8; R8 quita los que no se usan).
+materialIcons = "1.7.8"
 playServicesAds = "25.5.0"
 agp = "9.4.1"
 kotlin = "2.4.20"
@@ -22,6 +24,7 @@ androidx-work-runtime = { group = "androidx.work", name = "work-runtime-ktx", ve
 billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "billing" }
 # Mapa de gasolineras (MapLibre + mapas de OpenFreeMap: sin clave ni cuenta). Variante OpenGL: la normal
 # ("android-sdk") exige Vulkan y Play deja fuera a miles de teléfonos que no lo tienen.
+androidx-material-icons = { group = "androidx.compose.material", name = "material-icons-extended", version.ref = "materialIcons" }
 maplibre = { group = "org.maplibre.gl", name = "android-sdk-opengl", version.ref = "maplibre" }
 play-services-ads = { group = "com.google.android.gms", name = "play-services-ads", version.ref = "playServicesAds" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

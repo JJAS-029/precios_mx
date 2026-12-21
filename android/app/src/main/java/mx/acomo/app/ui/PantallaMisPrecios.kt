@@ -35,10 +35,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mx.acomo.app.data.RegistroPrecio
 import mx.acomo.app.data.Semaforo
+import mx.acomo.app.data.fechaCorta
 import mx.acomo.app.data.pesos
 import mx.acomo.app.data.registrosCsv
 import mx.acomo.app.ui.theme.ColoresSemaforo
-import java.util.Locale
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,6 +51,8 @@ fun PantallaMisPrecios(
     registros: List<RegistroPrecio>,
     mercados: Map<String, String>,
     onBorrar: (Long) -> Unit,
+    onAbrirProducto: (String) -> Unit,
+    onVerProductos: () -> Unit,
     onVolver: () -> Unit,
 ) {
     val contexto = LocalContext.current
@@ -55,11 +62,7 @@ fun PantallaMisPrecios(
         topBar = {
             TopAppBar(
                 title = { Text("Mis precios") },
-                navigationIcon = {
-                    IconButton(onClick = onVolver) {
-                        Text("←", style = MaterialTheme.typography.titleLarge)
-                    }
-                },
+                navigationIcon = { BotonVolver(onVolver) },
                 actions = {
                     if (registros.isNotEmpty()) {
                         TextButton(onClick = {
@@ -68,22 +71,23 @@ fun PantallaMisPrecios(
                                 putExtra(Intent.EXTRA_SUBJECT, "Mis precios - ¿A cómo?")
                                 putExtra(Intent.EXTRA_TEXT, registrosCsv(registros, mercados))
                             }
-                            contexto.startActivity(Intent.createChooser(envio, "Compartir mis precios"))
-                        }) { Text("Compartir") }
+                            contexto.startActivity(Intent.createChooser(envio, "Compartir mis precios como tabla"))
+                        }) { Text("Compartir tabla") }
                     }
                 },
             )
         },
     ) { padding ->
         if (registros.isEmpty()) {
-            Box(Modifier.padding(padding).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    "Aún no has guardado precios.\n\nAbre un producto, escribe cuánto te cobraron " +
-                        "y toca \"Guardar en Mis precios\".",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            EstadoVacio(
+                icono = Icons.AutoMirrored.Outlined.ReceiptLong,
+                titulo = "Aún no guardas precios",
+                texto = "Cuando te cobren algo, escribe el precio en el semáforo de ese producto y toca " +
+                    "\"Guardar en Mis precios\". Aquí verás lo que pagaste y si fue justo.",
+                accion = "Ver productos",
+                onAccion = onVerProductos,
+                modifier = Modifier.padding(padding),
+            )
             return@Scaffold
         }
 
@@ -92,10 +96,10 @@ fun PantallaMisPrecios(
             items(registros.sortedByDescending { it.id }, key = { it.id }) { r ->
                 ListItem(
                     leadingContent = { Punto(r.semaforo) },
-                    headlineContent = { Text(r.producto) },
+                    headlineContent = { Text(r.producto, maxLines = 2) },
                     supportingContent = {
                         val lugar = if (r.lugar.isBlank()) "" else " · ${r.lugar}"
-                        Text("${r.fecha}$lugar\nMayoreo ${pesos(r.mayoreo)} · ${veces(r.factor)}")
+                        Text("${veredicto(r.semaforo)} · ${fechaCorta(r.fecha)}$lugar\nMayoreo ${pesos(r.mayoreo)} · ${sobreMayoreo(r.factor)}")
                     },
                     trailingContent = {
                         Column(horizontalAlignment = Alignment.End) {
@@ -103,8 +107,9 @@ fun PantallaMisPrecios(
                             TextButton(onClick = { aBorrar = r }) { Text("Borrar") }
                         }
                     },
+                    modifier = Modifier.clickable(onClickLabel = "Ver precio de hoy") { onAbrirProducto(r.productoId) },
                 )
-                HorizontalDivider()
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             }
         }
     }
@@ -113,7 +118,7 @@ fun PantallaMisPrecios(
         AlertDialog(
             onDismissRequest = { aBorrar = null },
             title = { Text("¿Borrar este precio?") },
-            text = { Text("${r.producto}, ${pesos(r.precio)}/kg del ${r.fecha}") },
+            text = { Text("${r.producto}, ${pesos(r.precio)}/kg del ${fechaCorta(r.fecha)}") },
             confirmButton = {
                 TextButton(onClick = { onBorrar(r.id); aBorrar = null }) { Text("Borrar") }
             },
@@ -131,9 +136,9 @@ private fun Resumen(registros: List<RegistroPrecio>) {
                 if (registros.size == 1) "1 precio guardado" else "${registros.size} precios guardados",
                 style = MaterialTheme.typography.titleMedium,
             )
-            Text("En promedio pagas ${String.format(Locale.US, "%.1f", promedio)} veces el precio de mayoreo.")
+            Text("En promedio pagas ${sobreMayoreo(promedio)}.")
             Text(
-                "Comparte tu lista para ayudar a calibrar el semáforo.",
+                "Si compartes la tabla, nos ayudas a ajustar el semáforo con precios reales.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -141,6 +146,7 @@ private fun Resumen(registros: List<RegistroPrecio>) {
     }
 }
 
+/** Punto de color decorativo: el veredicto va también en texto. */
 @Composable
 private fun Punto(semaforo: Semaforo) {
     val color = when (semaforo) {
@@ -148,7 +154,21 @@ private fun Punto(semaforo: Semaforo) {
         Semaforo.AMARILLO -> ColoresSemaforo.amarillo
         Semaforo.ROJO -> ColoresSemaforo.rojo
     }
-    Box(Modifier.size(14.dp).background(color, CircleShape))
+    Box(Modifier.size(14.dp).background(color, CircleShape).clearAndSetSemantics {})
 }
 
-private fun veces(factor: Double) = String.format(Locale.US, "%.1f× mayoreo", factor)
+private fun veredicto(s: Semaforo) = when (s) {
+    Semaforo.VERDE -> "Buen precio"
+    Semaforo.AMARILLO -> "Un poco caro"
+    Semaforo.ROJO -> "Caro"
+}
+
+/** "60 % más que el mayoreo". */
+private fun sobreMayoreo(factor: Double): String {
+    val pct = ((factor - 1) * 100).roundToInt()
+    return when {
+        pct > 0 -> "$pct % más que el mayoreo"
+        pct < 0 -> "${-pct} % menos que el mayoreo"
+        else -> "lo mismo que el mayoreo"
+    }
+}

@@ -9,7 +9,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
@@ -56,7 +66,7 @@ fun TarjetaTemporada(indice: List<Double?>, aniosDeHistoria: String) {
     val mes = mesActual()
     val baratos = mesesBaratos(indice)
     Tarjeta {
-        Text("Temporada", style = MaterialTheme.typography.titleSmall)
+        TituloTarjeta("Temporada")
         Text(
             if (baratos.isEmpty()) "Su precio cambia poco durante el año."
             else "Suele estar más barato en ${rangoMeses(baratos)}.",
@@ -72,7 +82,8 @@ fun TarjetaTemporada(indice: List<Double?>, aniosDeHistoria: String) {
         }
         BarrasMeses(indice, mes, Modifier.padding(top = 12.dp))
         Text(
-            "Barras hacia abajo: meses en que suele estar más barato. Con $aniosDeHistoria de precios del SNIIM.",
+            "Toca una barra para ver el mes. Hacia abajo: meses en que suele estar más barato. " +
+                "Con $aniosDeHistoria de precios del SNIIM.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),
@@ -80,15 +91,36 @@ fun TarjetaTemporada(indice: List<Double?>, aniosDeHistoria: String) {
     }
 }
 
-/** 12 barras divergentes desde la línea del precio normal; el mes actual va resaltado. */
+/** "enero: 12 % más barato", para TalkBack y para el mes tocado. */
+private fun textoMes(i: Int, v: Double?): String {
+    if (v == null) return "${MESES_LARGOS[i]}: sin datos"
+    val d = ((v - 1) * 100).roundToInt()
+    return when {
+        d == 0 -> "${MESES_LARGOS[i]}: precio normal"
+        d < 0 -> "${MESES_LARGOS[i]}: ${abs(d)} % más barato"
+        else -> "${MESES_LARGOS[i]}: $d % más caro"
+    }
+}
+
+/** 12 barras divergentes desde la línea del precio normal; el mes actual va resaltado. Al tocar una, se dice el mes. */
 @Composable
 private fun BarrasMeses(indice: List<Double?>, mes: Int, modifier: Modifier) {
     val oscuro = fondoOscuro()
     val linea = MaterialTheme.colorScheme.outline
     val sinDato = MaterialTheme.colorScheme.outlineVariant
+    val borde = MaterialTheme.colorScheme.outline
     val resalte = MaterialTheme.colorScheme.onSurface
+    var tocado by remember(indice) { mutableStateOf(mes) }
+    val descripcion = "Precio por mes comparado con el resto del año. " +
+        indice.indices.joinToString(". ") { textoMes(it, indice[it]) }
     Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().height(96.dp)) {
+        Canvas(
+            Modifier.fillMaxWidth().height(96.dp)
+                .clearAndSetSemantics { contentDescription = descripcion }
+                .pointerInput(indice) {
+                    detectTapGestures { tocado = (it.x / (size.width / 12f)).toInt().coerceIn(0, 11) }
+                },
+        ) {
             val ancho = size.width / 12
             val barra = ancho * 0.6f
             val medio = size.height / 2
@@ -104,28 +136,36 @@ private fun BarrasMeses(indice: List<Double?>, mes: Int, modifier: Modifier) {
                 val y = if (d < 0) medio else medio - alto
                 val color = ColoresMapa.de(NivelPrecio.de(d * 100), oscuro)
                 drawRoundRect(color, Offset(x, y), Size(barra, alto), CornerRadius(3.dp.toPx()))
-                if (i == mes) {
+                // Borde fino: las barras claras no se pierden en el fondo.
+                drawRoundRect(borde, Offset(x, y), Size(barra, alto), CornerRadius(3.dp.toPx()), style = Stroke(1.dp.toPx()))
+                if (i == tocado) {
                     drawRoundRect(
-                        resalte, Offset(x - 2.dp.toPx(), y - 2.dp.toPx()),
-                        Size(barra + 4.dp.toPx(), alto + 4.dp.toPx()), CornerRadius(4.dp.toPx()),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()),
+                        resalte, Offset(x - 3.dp.toPx(), y - 3.dp.toPx()),
+                        Size(barra + 6.dp.toPx(), alto + 6.dp.toPx()), CornerRadius(5.dp.toPx()),
+                        style = Stroke(2.dp.toPx()),
                     )
                 }
             }
             drawLine(linea, Offset(0f, medio), Offset(size.width, medio), strokeWidth = 1.dp.toPx())
         }
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
             INICIALES.forEachIndexed { i, letra ->
                 Text(
                     letra,
                     Modifier.weight(1f),
                     textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (i == mes) FontWeight.Black else FontWeight.Normal,
-                    color = if (i == mes) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (i == tocado) FontWeight.Black else FontWeight.Normal,
+                    color = if (i == tocado) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+        Text(
+            textoMes(tocado, indice[tocado]).replaceFirstChar { it.uppercase() } + if (tocado == mes) " (este mes)" else "",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics {},
+        )
     }
 }
 
@@ -144,7 +184,7 @@ fun SeccionTemporada(productos: List<Pair<Producto, Double>>, onAbrir: (String) 
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ),
-                modifier = Modifier.width(150.dp),
+                modifier = Modifier.widthIn(min = 150.dp, max = 190.dp).semantics(mergeDescendants = true) {},
             ) {
                 Column(Modifier.padding(14.dp)) {
                     InsigniaProducto(p, tamano = 48.dp, fondo = MaterialTheme.colorScheme.surfaceContainerLowest)
@@ -153,7 +193,7 @@ fun SeccionTemporada(productos: List<Pair<Producto, Double>>, onAbrir: (String) 
                         p.nombreVisible,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     p.resumen()?.let {

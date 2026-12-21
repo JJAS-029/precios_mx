@@ -4,65 +4,98 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.Switch
-import androidx.compose.runtime.remember
-import mx.acomo.app.AvisosPrecios
-import mx.acomo.app.data.ArticuloMandado
-
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddShoppingCart
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import mx.acomo.app.data.fechaCorta
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import mx.acomo.app.AvisosPrecios
+import mx.acomo.app.data.Alternativa
+import mx.acomo.app.data.ArticuloMandado
 import mx.acomo.app.data.Indice
 import mx.acomo.app.data.Mercado
-import mx.acomo.app.data.Alternativa
-import mx.acomo.app.data.cercanos
 import mx.acomo.app.data.Producto
 import mx.acomo.app.data.Semaforo
+import mx.acomo.app.data.cercanos
 import mx.acomo.app.data.etiquetaSemana
 import mx.acomo.app.data.evaluarPrecio
+import mx.acomo.app.data.factorMenudeo
+import mx.acomo.app.data.fechaCorta
 import mx.acomo.app.data.nombreVisible
-import mx.acomo.app.data.regionReferencia
+import mx.acomo.app.data.pesoPieza
 import mx.acomo.app.data.pesos
+import mx.acomo.app.data.pesosRedondo
 import mx.acomo.app.data.porcentaje
+import mx.acomo.app.data.regionReferencia
 import mx.acomo.app.data.resumen
-import mx.acomo.app.data.serie
 import mx.acomo.app.ui.theme.ColoresSemaforo
+import kotlin.math.roundToInt
 
 private const val MERCADOS_COMPARACION = 4
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PantallaDetalle(
     indice: Indice,
@@ -72,6 +105,8 @@ fun PantallaDetalle(
     /** Fecha (AAAA-MM-DD) del dato más reciente del mercado. */
     fechaDatos: String,
     onGuardarPrecio: (precio: Double, mayoreo: Double, lugar: String) -> Unit,
+    onDeshacerGuardado: () -> Unit,
+    onVerMisPrecios: () -> Unit,
     /** Sustitutos en el mismo mercado (ver [mx.acomo.app.data.alternativas]). */
     alternativas: List<Alternativa>,
     onAbrirProducto: (String) -> Unit,
@@ -90,30 +125,37 @@ fun PantallaDetalle(
     aniosTemporada: String,
     onVolver: () -> Unit,
 ) {
+    val avisos = LocalAvisos.current
+    var masDatos by rememberSaveable(producto.id) { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text(producto.nombreVisible)
+                        Text(producto.nombreVisible, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             "${mercado.nombre}, ${mercado.ciudad}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
-                navigationIcon = {
-                    IconButton(onClick = onVolver) {
-                        Text("←", style = MaterialTheme.typography.titleLarge)
-                    }
-                },
+                navigationIcon = { BotonVolver(onVolver) },
                 actions = {
-                    IconButton(onClick = onFavorito) {
-                        Text(
-                            if (favorito) "★" else "☆",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = if (favorito) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    IconToggleButton(
+                        checked = favorito,
+                        onCheckedChange = {
+                            onFavorito()
+                            if (it) avisos.mostrar("${producto.nombreVisible} está en tus favoritos, arriba en Precios.", null, null)
+                        },
+                        modifier = Modifier.semantics { stateDescription = if (favorito) "Es favorito" else "No es favorito" },
+                    ) {
+                        Icon(
+                            if (favorito) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = "Favorito",
+                            tint = if (favorito) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
@@ -126,107 +168,60 @@ fun PantallaDetalle(
         ) {
             val r = producto.resumen()
             if (r == null) {
-                Text(
-                    "No hay datos de este producto en ${mercado.ciudad}.",
-                    modifier = Modifier.padding(16.dp),
-                )
+                Text("No hay datos de este producto en ${mercado.ciudad}.", modifier = Modifier.padding(16.dp))
                 return@Column
             }
 
-            // ----- precio de la semana
-            Tarjeta(destacada = true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    InsigniaProducto(producto, tamano = 56.dp, fondo = MaterialTheme.colorScheme.surfaceContainerLowest)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(producto.categoria, style = MaterialTheme.typography.labelLarge)
-                        val fecha = fechaCorta(fechaDatos)
-                        if (fecha.isNotBlank()) Text("Dato más reciente: $fecha", style = MaterialTheme.typography.labelMedium)
-                        producto.regionReferencia?.let {
-                            Text("Referencia: centros de distribución de $it", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "Mayoreo, semana del ${etiquetaSemana(r.actual.semana)}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        pesos(r.actual.frec),
-                        style = MaterialTheme.typography.displayMedium,
-                        fontWeight = FontWeight.Black,
-                    )
-                    Text(" /kg", modifier = Modifier.padding(bottom = 6.dp))
-                    Spacer(Modifier.weight(1f))
-                    Cambio(r.cambioSemanal, Modifier.padding(bottom = 8.dp))
-                }
-                if (r.actual.min != null && r.actual.max != null) {
-                    Text("Rango de la semana: ${pesos(r.actual.min)} – ${pesos(r.actual.max)}")
-                }
-                Text(
-                    "Promedio de 8 semanas: ${pesos(r.promedio8)} (${porcentaje(r.vsPromedio)})",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // ----- semáforo
-            TarjetaSemaforo(producto, r.actual.frec, ultimoLugar) { precio, lugar ->
+            // ----- lo que se necesita en el puesto: precio, referencia y semáforo
+            TarjetaPrecio(producto, r.actual.frec, r.actual.min, r.actual.max, r.cambioSemanal, r.promedio8, r.vsPromedio,
+                r.actual.semana, fechaDatos)
+            TarjetaSemaforo(producto, r.actual.frec, ultimoLugar, onDeshacerGuardado, onVerMisPrecios) { precio, lugar ->
                 onGuardarPrecio(precio, r.actual.frec, lugar)
             }
-
-            // ----- mandado
-            TarjetaMandado(producto, enMandado, onPonerEnMandado, onAbrirMandado)
-
-            // ----- aviso de bajada
-            TarjetaAviso(seguido, onSeguir)
-
-            // ----- equivalencias
+            TarjetaCompra(producto, enMandado, onPonerEnMandado, onAbrirMandado, seguido, onSeguir)
             TarjetaAlternativas(producto, r, alternativas, onAbrirProducto)
 
-            // ----- temporada
-            temporada?.let { TarjetaTemporada(it, aniosTemporada) }
-
-            // ----- gráfica
-            TarjetaGrafica(producto, producto.regionReferencia ?: mercado.ciudad)
-
-            // ----- mapa por estado
-            // El pollo es un precio regional de referencia: un mapa o una comparación entre centrales
-            // repetiría el mismo precio en varias y se vería engañoso.
-            if (producto.regionReferencia != null) {
-                Text(
-                    "Esta central de abasto no reporta ${producto.nombreVisible.lowercase()}. El SNIIM solo publica precios de pollo " +
-                        "de algunos centros de distribución; aquí se muestra el de ${producto.regionReferencia}, el más cercano.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            } else {
-                TarjetaMapa(indice, producto.id, mercado)
+            // ----- análisis, plegado para no estorbar
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .clickable(onClickLabel = if (masDatos) "Ocultar" else "Mostrar") { masDatos = !masDatos }
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .semantics(mergeDescendants = true) { stateDescription = if (masDatos) "Abierto" else "Cerrado" },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        TituloTarjeta("Más datos")
+                        Text(
+                            "Cómo ha cambiado, temporada y precios en el país",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(if (masDatos) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null)
+                }
             }
-
-            // ----- comparación entre mercados
-            if (producto.regionReferencia == null) {
-                Tarjeta {
-                    Text("En mercados cercanos", style = MaterialTheme.typography.titleSmall)
-                    val ultimos = indice.ultimos[producto.id].orEmpty()
-                    val precios = indice.cercanos(mercado, MERCADOS_COMPARACION + 4)
-                        .mapNotNull { m -> ultimos[m.id]?.let { m to it } }
-                        .take(MERCADOS_COMPARACION)
-                    val masBarato = precios.minOfOrNull { it.second }
-                    precios.forEach { (m, frec) ->
-                        val actual = m.id == mercado.id
-                        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                            Text(
-                                m.ciudad + if (frec == masBarato && precios.size > 1) "  · más barato" else "",
-                                fontWeight = if (actual) FontWeight.Bold else FontWeight.Normal,
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(pesos(frec), fontWeight = if (actual) FontWeight.Bold else FontWeight.Normal)
-                        }
+            AnimatedVisibility(masDatos) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TarjetaGrafica(producto, producto.regionReferencia ?: mercado.ciudad)
+                    temporada?.let { TarjetaTemporada(it, aniosTemporada) }
+                    // El pollo es un precio regional de referencia: un mapa o una comparación entre centrales
+                    // repetiría el mismo precio en varias y se vería engañoso.
+                    if (producto.regionReferencia != null) {
+                        Text(
+                            "Esta central de abasto no reporta ${producto.nombreVisible.lowercase()}. El SNIIM solo publica precios de pollo " +
+                                "de algunos centros de distribución; aquí se muestra el de ${producto.regionReferencia}, el más cercano.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    } else {
+                        TarjetaMapa(indice, producto.id, mercado)
+                        TarjetaCercanos(indice, producto, mercado)
                     }
                 }
             }
@@ -241,39 +236,156 @@ fun PantallaDetalle(
     }
 }
 
+/** Precio de mayoreo de la semana y, siempre visible, el precio justo esperado en mercado o tianguis. */
+@Composable
+private fun TarjetaPrecio(
+    producto: Producto,
+    mayoreo: Double,
+    min: Double?,
+    max: Double?,
+    cambioSemanal: Double?,
+    promedio8: Double,
+    vsPromedio: Double,
+    semana: String,
+    fechaDatos: String,
+) {
+    var explicar by remember { mutableStateOf(false) }
+    val referencia = mayoreo * factorMenudeo(producto.categoria)
+    Tarjeta(destacada = true) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            InsigniaProducto(producto, tamano = 56.dp, fondo = fondoInsignia())
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(categoriaVisible(producto.categoria), style = MaterialTheme.typography.labelLarge)
+                val fecha = fechaCorta(fechaDatos)
+                if (fecha.isNotBlank()) Text("Dato más reciente: $fecha", style = MaterialTheme.typography.labelMedium)
+                producto.regionReferencia?.let {
+                    Text("Referencia: centros de distribución de $it", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        // Precio justo en el puesto: lo que la persona necesita en el mercado.
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            Text("En mercado o tianguis, un precio justo es", style = MaterialTheme.typography.labelLarge)
+            Text("hasta ${pesosRedondo(referencia)}/kg", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
+        }
+        TextButton(onClick = { explicar = true }, contentPadding = ButtonDefaults.TextButtonContentPadding) {
+            Text("¿Cómo se calcula?")
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.25f))
+        Text("Mayoreo en la central, semana del ${etiquetaSemana(semana)}", style = MaterialTheme.typography.labelLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(pesos(mayoreo), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(" /kg")
+            Spacer(Modifier.weight(1f))
+            // Píldora con fondo propio: el verde/rojo conserva su contraste en cualquier tema.
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
+                Cambio(cambioSemanal, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contra = "vs. semana pasada", mostrarContra = true)
+            }
+        }
+        if (min != null && max != null) Text("Rango de la semana: ${pesos(min)} – ${pesos(max)}")
+        Text(
+            "Promedio de 8 semanas: ${pesos(promedio8)} (hoy ${porcentaje(vsPromedio)} vs. ese promedio)",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    if (explicar) {
+        val margen = ((factorMenudeo(producto.categoria) - 1) * 100).roundToInt()
+        AlertDialog(
+            onDismissRequest = { explicar = false },
+            title = { Text("¿Cómo se calcula?") },
+            text = {
+                Text(
+                    "El precio de mayoreo es lo que se paga por kilo en la central de abasto, según los datos oficiales " +
+                        "del gobierno (SNIIM). En el mercado o tianguis es normal pagar más por el transporte, la merma y la " +
+                        "venta al menudeo. Tomamos como justo hasta un $margen % más que el mayoreo: ${pesos(mayoreo)} → " +
+                        "${pesos(referencia)}. Es un estimado; puede variar según el puesto y la calidad.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { explicar = false }) { Text("Entendido") } },
+        )
+    }
+}
+
+/** Solo números con un punto decimal y hasta 2 decimales; acepta coma. */
+private fun limpiarPrecio(nuevo: String): String {
+    val t = nuevo.replace(',', '.').filter { it.isDigit() || it == '.' }
+    val partes = t.split('.')
+    val entero = partes[0].take(6)
+    return if (partes.size > 1) entero + "." + partes.drop(1).joinToString("").take(2) else entero
+}
+
 @Composable
 private fun TarjetaSemaforo(
     producto: Producto,
     mayoreo: Double,
     ultimoLugar: String,
-    onGuardar: (precio: Double, lugar: String) -> Unit,
+    onDeshacer: () -> Unit,
+    onVerMisPrecios: () -> Unit,
+    onGuardar: (precioKg: Double, lugar: String) -> Unit,
 ) {
+    val avisos = LocalAvisos.current
+    val teclado = LocalSoftwareKeyboardController.current
+    val peso = pesoPieza(producto.nombre)
+    var porPieza by rememberSaveable(producto.id) { mutableStateOf(false) }
     var texto by rememberSaveable(producto.id) { mutableStateOf("") }
     var lugar by rememberSaveable(producto.id) { mutableStateOf(ultimoLugar) }
     var guardado by rememberSaveable(producto.id) { mutableStateOf<String?>(null) }
-    val precio = texto.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
+    val escrito = texto.toDoubleOrNull()?.takeIf { it > 0 }
+    // El semáforo siempre compara por kilo; si se cobra por pieza, se convierte con el peso promedio.
+    val precioKg = escrito?.let { if (porPieza && peso != null) it / peso else it }
+    val ev = precioKg?.let { evaluarPrecio(it, mayoreo, producto.categoria) }
+    val sospechoso = ev != null && (ev.diferencia > 300 || precioKg < mayoreo * 0.3)
 
     Tarjeta {
-        Text("¿Cuánto te cobran por kilo?", style = MaterialTheme.typography.titleSmall)
+        TituloTarjeta("¿Cuánto te cobran?")
+        if (peso != null) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                listOf(false to "Por kilo", true to "Por pieza").forEachIndexed { i, (valor, nombre) ->
+                    SegmentedButton(
+                        selected = porPieza == valor,
+                        onClick = { porPieza = valor },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text(nombre, maxLines = 1) }
+                }
+            }
+        }
         OutlinedTextField(
             value = texto,
-            onValueChange = { nuevo -> texto = nuevo.filter { it.isDigit() || it == '.' || it == ',' }.take(7) },
+            onValueChange = { texto = limpiarPrecio(it) },
+            label = { Text(if (porPieza) "Precio por pieza" else "Precio por kilo") },
             prefix = { Text("$") },
-            suffix = { Text("/kg") },
+            suffix = { Text(if (porPieza) "/pieza" else "/kg") },
+            trailingIcon = {
+                if (texto.isNotEmpty()) IconButton(onClick = { texto = "" }) { Icon(Icons.Filled.Close, contentDescription = "Borrar precio") }
+            },
+            supportingText = when {
+                sospechoso -> ({ Text("¿Seguro? El precio parece muy alto o muy bajo; revisa el número.") })
+                porPieza && precioKg != null -> ({ Text("Equivale a ${pesos(precioKg)}/kg (pieza de ≈ ${((peso ?: 0.0) * 1000).roundToInt()} g)") })
+                else -> null
+            },
+            isError = sospechoso,
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { teclado?.hide() }),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
-        if (precio != null) {
-            val ev = evaluarPrecio(precio, mayoreo, producto.categoria)
+        if (ev != null && precioKg != null) {
             val (color, titulo, detalle) = when (ev.semaforo) {
-                Semaforo.VERDE -> Triple(ColoresSemaforo.verde, "Buen precio", "Está dentro de lo razonable.")
-                Semaforo.AMARILLO -> Triple(ColoresSemaforo.amarillo, "Un poco caro", "Está ${porcentaje(ev.diferencia)} arriba de la referencia.")
-                Semaforo.ROJO -> Triple(ColoresSemaforo.rojo, "Caro", "Está ${porcentaje(ev.diferencia)} arriba de la referencia. Compara en otro puesto.")
+                Semaforo.VERDE -> if (precioKg < mayoreo) {
+                    Triple(ColoresSemaforo.verde, "Muy barato", "Está debajo del precio de mayoreo: revisa la calidad y el peso.")
+                } else {
+                    Triple(ColoresSemaforo.verde, "Buen precio", "Está dentro de lo razonable.")
+                }
+                Semaforo.AMARILLO -> Triple(ColoresSemaforo.amarillo, "Un poco caro", "Está ${porcentaje(ev.diferencia).removePrefix("+")} arriba del precio justo.")
+                Semaforo.ROJO -> Triple(ColoresSemaforo.rojo, "Caro", "Está ${porcentaje(ev.diferencia).removePrefix("+")} arriba del precio justo. Compara en otro puesto.")
             }
             Card(
                 colors = CardDefaults.cardColors(containerColor = color),
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    // TalkBack anuncia el resultado en cuanto aparece o cambia.
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             ) {
                 val textoSemaforo = if (ev.semaforo == Semaforo.AMARILLO) Color(0xFF2B1D00) else Color.White
                 Column(Modifier.padding(12.dp)) {
@@ -282,7 +394,7 @@ private fun TarjetaSemaforo(
                 }
             }
             Text(
-                "Referencia al menudeo: hasta ${pesos(ev.referencia)}/kg (mayoreo ${pesos(mayoreo)} más el margen típico de venta).",
+                "Precio justo al menudeo: hasta ${pesos(ev.referencia)}/kg (mayoreo ${pesos(mayoreo)} más el margen típico de venta).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
@@ -297,23 +409,124 @@ private fun TarjetaSemaforo(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
-            val claveActual = "$texto|$lugar"
+            val claveActual = "$texto|$lugar|$porPieza"
             if (guardado == claveActual) {
-                Text(
-                    "✓ Guardado en Mis precios",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    Text("✓ Guardado en Mis precios", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onVerMisPrecios) { Text("Ver") }
+                }
             } else {
                 OutlinedButton(
                     shapes = ButtonDefaults.shapes(),
                     onClick = {
-                        onGuardar(precio, lugar)
+                        onGuardar(precioKg, lugar)
                         guardado = claveActual
+                        avisos.mostrar("Guardado en Mis precios.", "Deshacer") { onDeshacer(); guardado = null }
                     },
                     modifier = Modifier.padding(top = 8.dp),
                 ) { Text("Guardar en Mis precios") }
+            }
+        } else if (texto.isNotEmpty()) {
+            Text(
+                "Escribe solo el precio, por ejemplo 45 o 45.50.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+/** Mandado y aviso de bajada juntos: dos acciones rápidas en una sola tarjeta. */
+@Composable
+private fun TarjetaCompra(
+    producto: Producto,
+    articulo: ArticuloMandado?,
+    onPoner: (ArticuloMandado?) -> Unit,
+    onAbrirMandado: () -> Unit,
+    seguido: Boolean,
+    onSeguir: (Boolean) -> Unit,
+) {
+    val contexto = androidx.compose.ui.platform.LocalContext.current
+    var permiso by remember { mutableStateOf(AvisosPrecios.permisoConcedido(contexto)) }
+    var mostrarNegado by remember { mutableStateOf(!permiso) }
+    val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        permiso = it
+        mostrarNegado = !it
+    }
+    Tarjeta {
+        if (articulo == null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    TituloTarjeta("¿Lo vas a comprar?")
+                    Text(
+                        "Agrégalo y calcula cuánto vas a gastar.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                FilledTonalButton(onClick = { onPoner(articuloNuevo(producto)) }, shapes = ButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.AddShoppingCart, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Agregar")
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    TituloTarjeta("En tu mandado")
+                    TextButton(onClick = onAbrirMandado, contentPadding = ButtonDefaults.TextButtonContentPadding) { Text("Ver mandado") }
+                }
+                SelectorCantidad(articulo) { nuevo -> onPoner(nuevo) }
+            }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        FilaInterruptor(
+            titulo = "Avisarme cuando baje",
+            descripcion = "Te llega una notificación si baja 10% o más.",
+            activo = seguido,
+            onCambiar = { activo ->
+                onSeguir(activo)
+                if (activo && !permiso && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    mostrarNegado = false
+                    pedir.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+        )
+        if (seguido && !permiso && mostrarNegado) {
+            Text(
+                "Las notificaciones están desactivadas. Actívalas en los ajustes del teléfono para recibir el aviso.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TarjetaCercanos(indice: Indice, producto: Producto, mercado: Mercado) {
+    val ultimos = indice.ultimos[producto.id].orEmpty()
+    val precios = indice.cercanos(mercado, MERCADOS_COMPARACION + 4)
+        .mapNotNull { m -> ultimos[m.id]?.let { m to it } }
+        .take(MERCADOS_COMPARACION)
+    if (precios.isEmpty()) return
+    val masBarato = precios.minOfOrNull { it.second }
+    Tarjeta {
+        TituloTarjeta("En mercados cercanos")
+        precios.forEach { (m, frec) ->
+            val actual = m.id == mercado.id
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp).semantics(mergeDescendants = true) {}) {
+                Text(
+                    m.ciudad + (if (actual) " (tu central)" else "") + if (frec == masBarato && precios.size > 1) " · más barato" else "",
+                    fontWeight = if (actual) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(pesos(frec), fontWeight = if (actual) FontWeight.Bold else FontWeight.Normal)
             }
         }
     }
@@ -330,87 +543,5 @@ internal fun Tarjeta(destacada: Boolean = false, content: @Composable () -> Unit
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
     ) {
         Column(Modifier.padding(20.dp)) { content() }
-    }
-}
-
-@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun TarjetaMandado(
-    producto: Producto,
-    articulo: ArticuloMandado?,
-    onPoner: (ArticuloMandado?) -> Unit,
-    onAbrirMandado: () -> Unit,
-) {
-    Tarjeta {
-        if (articulo == null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("¿Lo vas a comprar?", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Agrégalo y calcula cuánto vas a gastar.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                androidx.compose.material3.FilledTonalButton(
-                    onClick = { onPoner(articuloNuevo(producto)) },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("🛒 Agregar") }
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("En tu mandado", style = MaterialTheme.typography.titleSmall)
-                    androidx.compose.material3.TextButton(
-                        onClick = onAbrirMandado,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                    ) { Text("Ver mandado →") }
-                }
-                SelectorCantidad(articulo, onPoner)
-            }
-        }
-    }
-}
-
-@Composable
-private fun TarjetaAviso(seguido: Boolean, onSeguir: (Boolean) -> Unit) {
-    val contexto = androidx.compose.ui.platform.LocalContext.current
-    var permiso by remember { mutableStateOf(AvisosPrecios.permisoConcedido(contexto)) }
-    // El aviso de "desactivadas" sale si ya estaba negado o después de que el usuario lo niega,
-    // no mientras el diálogo del sistema está abierto.
-    var mostrarNegado by remember { mutableStateOf(!permiso) }
-    val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        permiso = it
-        mostrarNegado = !it
-    }
-    Tarjeta {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("🔔 Avisarme cuando baje", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Te llega una notificación si baja 10% o más.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = seguido,
-                onCheckedChange = { activo ->
-                    onSeguir(activo)
-                    if (activo && !permiso && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        mostrarNegado = false
-                        pedir.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                },
-            )
-        }
-        if (seguido && !permiso && mostrarNegado) {
-            Text(
-                "Las notificaciones están desactivadas. Actívalas en los ajustes del teléfono para recibir el aviso.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
     }
 }

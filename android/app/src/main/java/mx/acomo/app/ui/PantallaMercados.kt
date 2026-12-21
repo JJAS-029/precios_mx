@@ -3,13 +3,26 @@ package mx.acomo.app.ui
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.background
@@ -98,6 +111,11 @@ fun PantallaMercados(
         if (ok) ubicar() else aviso = "Sin permiso de ubicación. Puedes buscar tu ciudad o estado."
     }
 
+    val usarUbicacion = {
+        if (tienePermisoUbicacion(contexto)) ubicar()
+        else pedirPermiso.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -111,11 +129,7 @@ fun PantallaMercados(
                         )
                     }
                 },
-                navigationIcon = {
-                    if (onVolver != null) {
-                        IconButton(onClick = onVolver) { Text("←", style = MaterialTheme.typography.titleLarge) }
-                    }
-                },
+                navigationIcon = { if (onVolver != null) BotonVolver(onVolver) },
             )
         },
     ) { padding ->
@@ -126,6 +140,11 @@ fun PantallaMercados(
             ) {
                 if (error == null) {
                     LoadingIndicator(Modifier.size(64.dp))
+                    Text(
+                        "Cargando centrales de abasto…",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
                 } else {
                     Text(error)
                     FilledTonalButton(onClick = onReintentar, modifier = Modifier.padding(top = 12.dp)) {
@@ -149,10 +168,26 @@ fun PantallaMercados(
 
         LazyColumn(Modifier.padding(padding).fillMaxSize()) {
             item {
+                Text(
+                    "Los precios justos se calculan con el mayoreo de la central que elijas. " +
+                        "Escoge la más cercana a donde compras; puedes cambiarla cuando quieras.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp, 4.dp),
+                )
+            }
+            item {
                 OutlinedTextField(
                     value = busqueda,
                     onValueChange = { busqueda = it },
-                    placeholder = { Text("🔍  Buscar ciudad o estado") },
+                    label = { Text("Buscar ciudad o estado") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (busqueda.isNotEmpty()) {
+                            IconButton(onClick = { busqueda = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = "Borrar búsqueda")
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = CircleShape,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -163,90 +198,87 @@ fun PantallaMercados(
             item {
                 FilledTonalButton(
                     shapes = ButtonDefaults.shapes(),
-                    onClick = {
-                        if (tienePermisoUbicacion(contexto)) ubicar()
-                        else pedirPermiso.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                    },
+                    onClick = usarUbicacion,
                     enabled = !buscando,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 ) {
-                    Text(if (buscando) "Buscando…" else "📍 Usar mi ubicación")
+                    Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (buscando) "Buscando tu ubicación…" else "Usar mi ubicación")
                 }
                 Text(
                     aviso ?: "Tu ubicación solo se usa en tu teléfono para ordenar los mercados por cercanía.",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (aviso != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp, 6.dp),
+                    modifier = Modifier.padding(16.dp, 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                FuenteSniim("Precios de mayoreo de las centrales de abasto.", Modifier.padding(16.dp, 2.dp))
             }
             if (lat != null && busqueda.isBlank()) {
-                item {
-                    Text(
-                        "Más cercanos a ti",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
-                    )
-                }
+                item { EncabezadoSeccion("Más cercanos a ti", Modifier.padding(top = 0.dp)) }
             }
-            items(ordenados, key = { it.first.id }) { (m, km) ->
-                val elegido = m.id == seleccionado
-                ListItem(
-                    headlineContent = {
-                        Text(m.ciudad, fontWeight = if (elegido) FontWeight.Bold else FontWeight.Normal)
-                    },
-                    supportingContent = {
-                        val fecha = m.fechaDatos
-                        val viejo = (diasDesde(fecha) ?: 0) > DIAS_DESACTUALIZADO
-                        Column {
-                            Text("${m.nombre} · ${m.estado}")
-                            Text(
-                                if (viejo) "⚠ Sin datos desde el ${fechaCorta(fecha)}" else "Datos al ${fechaCorta(fecha)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (viejo) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    leadingContent = {
-                        Box(
-                            Modifier.size(40.dp).clip(MaterialShapes.Cookie7Sided.toShape())
-                                .background(if (elegido) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                m.estado.take(1),
-                                fontWeight = FontWeight.Bold,
-                                color = if (elegido) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    trailingContent = {
-                        when {
-                            elegido -> Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            km != null -> Text(formatoKm(km), style = MaterialTheme.typography.labelLarge)
-                        }
-                    },
-                    colors = if (elegido) {
-                        ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                    } else {
-                        ListItemDefaults.colors()
-                    },
-                    modifier = Modifier.clickable { onElegir(m.id) },
-                )
-                HorizontalDivider()
+            var estadoAnterior: String? = null
+            ordenados.forEach { (m, km) ->
+                // Sin ubicación, la lista va por estado: un encabezado por cada uno.
+                if (km == null && m.estado != estadoAnterior) {
+                    estadoAnterior = m.estado
+                    item(key = "estado-" + m.estado) { EncabezadoSeccion(m.estado) }
+                }
+                item(key = m.id) { FilaMercado(m, km, m.id == seleccionado) { onElegir(m.id) } }
             }
             if (ordenados.isEmpty()) {
                 item {
-                    Text(
-                        "No hay centrales de abasto que coincidan con \"$busqueda\".",
-                        modifier = Modifier.padding(16.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "No hay centrales de abasto que coincidan con \"$busqueda\". " +
+                                "Prueba con el nombre de tu estado o usa tu ubicación para ver las más cercanas.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { busqueda = ""; usarUbicacion() }, modifier = Modifier.padding(top = 8.dp)) {
+                            Text("Usar mi ubicación")
+                        }
+                    }
                 }
             }
+            item { FuenteSniim("Precios de mayoreo de las centrales de abasto.", Modifier.padding(16.dp, 16.dp)) }
         }
     }
+}
+
+@Composable
+private fun FilaMercado(m: Mercado, km: Double?, elegido: Boolean, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = {
+            Text(m.ciudad, fontWeight = if (elegido) FontWeight.Bold else FontWeight.Normal)
+        },
+        supportingContent = {
+            val fecha = m.fechaDatos
+            val viejo = (diasDesde(fecha) ?: 0) > DIAS_DESACTUALIZADO
+            Column {
+                Text(if (km != null) "${m.nombre} · ${m.estado}" else m.nombre)
+                Text(
+                    if (viejo) "Sin datos desde el ${fechaCorta(fecha)}" else "Datos al ${fechaCorta(fecha)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (viejo) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (km != null) Text(formatoKm(km), style = MaterialTheme.typography.labelLarge)
+                if (elegido) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        },
+        colors = if (elegido) {
+            ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        } else {
+            ListItemDefaults.colors()
+        },
+        modifier = Modifier.selectable(selected = elegido, role = Role.RadioButton, onClick = onClick),
+    )
+    HorizontalDivider()
 }
 
 private fun formatoKm(km: Double): String = when {

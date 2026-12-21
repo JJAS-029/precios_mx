@@ -75,10 +75,11 @@ object ColoresSemaforo {
 }
 
 /** Subió de precio = malo para el comprador (rojo); bajó = bueno (verde). */
+// Tonos elegidos para ≥ 4.5:1 sobre las superficies y contenedores del tema (revisión de accesibilidad).
 val ColorSube: Color
-    @Composable @ReadOnlyComposable get() = if (fondoOscuro()) Color(0xFFFF8A80) else Color(0xFFC62828)
+    @Composable @ReadOnlyComposable get() = if (fondoOscuro()) Color(0xFFFFA8A0) else Color(0xFFB71C1C)
 val ColorBaja: Color
-    @Composable @ReadOnlyComposable get() = if (fondoOscuro()) Color(0xFF81C784) else Color(0xFF2E7D32)
+    @Composable @ReadOnlyComposable get() = if (fondoOscuro()) Color(0xFF8FD694) else Color(0xFF1B5E20)
 
 /** Si el tema activo es oscuro (sirve también cuando el usuario forzó claro u oscuro). */
 @Composable
