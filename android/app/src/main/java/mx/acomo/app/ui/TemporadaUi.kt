@@ -1,6 +1,7 @@
 package mx.acomo.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -199,7 +200,12 @@ private fun BarrasMeses(indice: List<Double?>, mes: Int, modifier: Modifier) {
 
 /** Lista: "De temporada en noviembre", tarjetas horizontales. */
 @Composable
-fun SeccionTemporada(productos: List<Pair<Producto, Double>>, onAbrir: (String) -> Unit) {
+fun SeccionTemporada(
+    productos: List<Pair<Producto, Double>>,
+    onAbrir: (String) -> Unit,
+    enMandado: Set<String> = emptySet(),
+    onAgregar: ((Producto) -> Unit)? = null,
+) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -212,8 +218,9 @@ fun SeccionTemporada(productos: List<Pair<Producto, Double>>, onAbrir: (String) 
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ),
-                modifier = Modifier.widthIn(min = 160.dp * escalaTarjeta(), max = 200.dp * escalaTarjeta()).semantics(mergeDescendants = true) {},
+                modifier = Modifier.widthIn(min = 160.dp * escalaTarjeta(), max = 200.dp * escalaTarjeta()),
             ) {
+                Box {
                 Column(Modifier.padding(14.dp)) {
                     InsigniaProducto(p, tamano = 48.dp, fondo = fondoInsignia())
                     Spacer(Modifier.height(10.dp))
@@ -239,6 +246,10 @@ fun SeccionTemporada(productos: List<Pair<Producto, Double>>, onAbrir: (String) 
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                     )
+                }
+                if (onAgregar != null) {
+                    BotonCarritoTarjeta(p.nombreVisible, p.id in enMandado, { onAgregar(p) }, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                }
                 }
             }
         }

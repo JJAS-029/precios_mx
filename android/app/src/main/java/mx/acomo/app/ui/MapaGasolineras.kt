@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -106,6 +108,8 @@ fun MapaGasolineras(
     altoTarjeta: Dp = 0.dp,
     /** Sin conexión el estilo del mapa no carga: se ofrece volver a la lista (los precios sí están guardados). */
     onVerLista: (() -> Unit)? = null,
+    /** Al mover el mapa lejos del centro: buscar gasolineras alrededor del nuevo punto. */
+    onBuscarAqui: ((Pair<Double, Double>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val contexto = LocalContext.current
@@ -116,6 +120,7 @@ fun MapaGasolineras(
         MapView(contexto).apply { onCreate(null) }
     }
     var mapa by remember { mutableStateOf<MapLibreMap?>(null) }
+    var centroVista by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var estilo by remember { mutableStateOf<Style?>(null) }
     var sinMapa by remember { mutableStateOf(false) }
     val alElegir by rememberUpdatedState(onElegir)
@@ -222,6 +227,8 @@ fun MapaGasolineras(
                     alElegir(toque?.getNumberProperty("id")?.toInt())
                     true
                 }
+                // Centro de lo que se ve, al terminar de mover el mapa (para "Buscar en esta zona").
+                m.addOnCameraIdleListener { m.cameraPosition.target?.let { t -> centroVista = t.latitude to t.longitude } }
                 mapa = m
                 estilo = s
                 sinMapa = false
@@ -290,6 +297,21 @@ fun MapaGasolineras(
                 contentDescription = "Mapa de gasolineras. Para escuchar los precios usa la vista de lista."
             },
         )
+        // Movió el mapa a otra zona (más de un tercio del radio): se ofrece buscar ahí.
+        val aqui = centroVista
+        if (onBuscarAqui != null && aqui != null &&
+            mx.acomo.app.data.distanciaKm(centro.first, centro.second, aqui.first, aqui.second) > maxOf(1.0, radioKm / 3)
+        ) {
+            Button(
+                onClick = { onBuscarAqui(aqui) },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(6.dp))
+                Text("Buscar en esta zona")
+            }
+        }
         // Acercar, alejar y volver al centro, sin depender de pellizcar.
         Column(
             Modifier.align(Alignment.TopEnd).padding(8.dp),

@@ -132,8 +132,10 @@ fun PantallaGasolina(
     var radio by rememberSaveable { mutableStateOf(5.0) }
     var porCercania by rememberSaveable { mutableStateOf(false) }
     // Punto de búsqueda: la ubicación del teléfono si hay permiso; si no, la ciudad de la central elegida.
-    var punto by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var punto by rememberSaveable { mutableStateOf<Pair<Double, Double>?>(null) }
     var desdeUbicacion by rememberSaveable { mutableStateOf(false) }
+    // Zona elegida moviendo el mapa ("Buscar en esta zona"): p. ej. para cargar en otra ciudad.
+    var enZona by rememberSaveable { mutableStateOf(false) }
     var buscando by remember { mutableStateOf(false) }
     var errorUbicacion by remember { mutableStateOf<String?>(null) }
     // El mapa (MapLibre, OpenGL) necesita OpenGL ES 3.0; casi todos los teléfonos con Android 8+ lo tienen.
@@ -165,7 +167,7 @@ fun PantallaGasolina(
         errorUbicacion = null
         alcance.launch {
             val loc = obtenerUbicacion(contexto)
-            if (loc != null) { punto = loc.latitude to loc.longitude; desdeUbicacion = true }
+            if (loc != null) { punto = loc.latitude to loc.longitude; desdeUbicacion = true; enZona = false }
             else errorUbicacion = "No pudimos saber dónde estás (revisa que la ubicación esté encendida). " + referencia()
             buscando = false
         }
@@ -266,6 +268,15 @@ fun PantallaGasolina(
                 }
             }
         }
+        val volverAlOrigen = { punto = null; enZona = false; elegida = null }
+        // En otra zona: volver a la central con un toque. Sin zona: cómo buscar en otra (desde la lista).
+        val botonZona: @Composable () -> Unit = {
+            if (enZona && mercado != null) {
+                TextButton(onClick = volverAlOrigen) { Text("Volver a la central de ${mercado.ciudad}") }
+            } else if (!enZona && !verMapa && mapaDisponible && datos != null) {
+                TextButton(onClick = { verMapa = true }) { Text("Buscar en otra zona (en el mapa)") }
+            }
+        }
         val avisoUbicacion: @Composable () -> Unit = {
             errorUbicacion?.let {
                 Text(
@@ -300,6 +311,7 @@ fun PantallaGasolina(
                 val dondeTexto = when {
                     buscando -> "Buscando tu ubicación…"
                     desdeUbicacion -> "Cerca de tu ubicación"
+                    enZona -> "En la zona que elegiste en el mapa"
                     // Sin ubicación se mide desde la central de abasto elegida; se dice tal cual.
                     mercado != null -> "Cerca de la central de abasto de ${mercado.ciudad}"
                     else -> "Usa tu ubicación (arriba)"
@@ -325,7 +337,14 @@ fun PantallaGasolina(
                 filtros()
                 lineaContexto()
                 // Sin la ubicación real, un botón con texto (el icono de arriba solo no se descubría).
-                Box(Modifier.padding(top = 4.dp)) { botonUbicacion() }
+                FlowRow(
+                    Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    botonUbicacion()
+                    botonZona()
+                }
             }
         }
         // En el mapa, los filtros se pliegan en una sola fila: con todo abierto (y más con letra grande) el mapa
@@ -354,6 +373,7 @@ fun PantallaGasolina(
                         )
                     }
                     botonUbicacion()
+                    botonZona()
                 }
                 if (filtrosAbiertos) {
                     filtros()
@@ -396,6 +416,7 @@ fun PantallaGasolina(
                                 // Con la tarjeta abierta, el logo, la atribución y la cámara libran su alto real.
                                 altoTarjeta = if (g != null) altoTarjeta else 0.dp,
                                 onVerLista = { verMapa = false },
+                                onBuscarAqui = { p -> punto = p; desdeUbicacion = false; enZona = true; elegida = null },
                                 modifier = Modifier.fillMaxSize(),
                             )
                             if (g != null) {
@@ -438,7 +459,11 @@ fun PantallaGasolina(
                     item {
                         TarjetaResumenGasolina(
                             porPrecio, tipo, radio,
-                            desde = if (desdeUbicacion) null else mercado?.let { "de la central de ${it.ciudad}" },
+                            desde = when {
+                                desdeUbicacion -> null
+                                enZona -> "del punto elegido en el mapa"
+                                else -> mercado?.let { "de la central de ${it.ciudad}" }
+                            },
                             onVer = masBarata?.let { m -> { verEnMapa(m) } },
                             onIr = masBarata?.let { m -> { abrirEnMaps(m) } },
                         )
@@ -459,7 +484,10 @@ fun PantallaGasolina(
                     item {
                         // Con letra grande, el botón de orden baja a su propia línea (aplastaba el título).
                         FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
-                            EncabezadoSeccion(if (desdeUbicacion) "Cerca de ti" else "Cerca de la central", Modifier.weight(1f))
+                            EncabezadoSeccion(
+                                when { desdeUbicacion -> "Cerca de ti"; enZona -> "En la zona elegida"; else -> "Cerca de la central" },
+                                Modifier.weight(1f),
+                            )
                             TextButton(
                                 onClick = { porCercania = !porCercania },
                                 modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp).semantics { onClick(label = "cambiar orden") { porCercania = !porCercania; true } },

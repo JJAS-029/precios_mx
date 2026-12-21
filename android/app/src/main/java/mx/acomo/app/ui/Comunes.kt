@@ -24,6 +24,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.AddShoppingCart
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -451,6 +455,28 @@ enum class Filtro(val nombre: String) {
             CHILES -> chile
             HUEVO -> c == "huevo"
             POLLO -> c == "pollo"
+        }
+    }
+}
+
+/**
+ * Carrito de las tarjetas del carrusel (Barato, De temporada): agrega sin abrir el producto; con palomita si ya
+ * está en el mandado. Va en la esquina, lejos del nombre, para no tocarlo al deslizar el carrusel.
+ */
+@Composable
+fun BotonCarritoTarjeta(nombre: String, enMandado: Boolean, onAgregar: () -> Unit, modifier: Modifier = Modifier) {
+    FilledTonalIconButton(
+        onClick = onAgregar,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            contentColor = MaterialTheme.colorScheme.primary,
+        ),
+        modifier = modifier,
+    ) {
+        if (enMandado) {
+            Icon(Icons.Filled.CheckCircle, contentDescription = "Quitar $nombre del mandado")
+        } else {
+            Icon(Icons.Filled.AddShoppingCart, contentDescription = "Agregar $nombre al mandado")
         }
     }
 }

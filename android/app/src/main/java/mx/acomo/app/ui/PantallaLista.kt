@@ -333,13 +333,13 @@ fun PantallaLista(
                     item { EncabezadoSeccion("Barato esta semana") }
                     item {
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(baratos, key = { "b-" + it.first.id }) { (p, r) -> TarjetaBarato(p, r) { onAbrirProducto(p.id) } }
+                            items(baratos, key = { "b-" + it.first.id }) { (p, r) -> TarjetaBarato(p, r, p.id in enMandado, { agregar(p) }) { onAbrirProducto(p.id) } }
                         }
                     }
                 }
                 if (portada && deTemporada.isNotEmpty()) {
                     item { EncabezadoSeccion("De temporada en ${MESES_LARGOS[mesActual()]}") }
-                    item { SeccionTemporada(deTemporada, onAbrirProducto) }
+                    item { SeccionTemporada(deTemporada, onAbrirProducto, enMandado) { agregar(it) } }
                 }
                 if (portada && cambios.isNotEmpty()) {
                     item { EncabezadoSeccion("Está caro, mejor cambia") }
@@ -413,7 +413,7 @@ private fun descripcionPrecio(p: Producto, precio: Double, vsPromedio: Double?):
 }
 
 @Composable
-private fun TarjetaBarato(p: Producto, r: Resumen, onClick: () -> Unit) {
+private fun TarjetaBarato(p: Producto, r: Resumen, enMandado: Boolean, onAgregar: () -> Unit, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -423,13 +423,11 @@ private fun TarjetaBarato(p: Producto, r: Resumen, onClick: () -> Unit) {
         ),
         // Con letra grande la tarjeta crece (hasta 280 dp) para que "hasta $106/kg" no se parta.
         modifier = Modifier.widthIn(min = 160.dp * escalaTarjeta(), max = 200.dp * escalaTarjeta())
-            .clearAndSetSemantics {
-                contentDescription = descripcionPrecio(p, r.actual.frec, r.vsPromedio)
-                role = Role.Button
-                onClick(label = "Ver precio") { onClick(); true }
-            },
+            .semantics { onClick(label = "Ver precio") { onClick(); true } },
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Box {
+        // La descripción completa en el contenido; el carrito queda como botón aparte para TalkBack.
+        Column(Modifier.padding(14.dp).clearAndSetSemantics { contentDescription = descripcionPrecio(p, r.actual.frec, r.vsPromedio) }) {
             InsigniaProducto(p, tamano = 48.dp, fondo = fondoInsignia())
             Spacer(Modifier.height(10.dp))
             Text(
@@ -443,6 +441,8 @@ private fun TarjetaBarato(p: Producto, r: Resumen, onClick: () -> Unit) {
             Text("hasta ${pesosRedondo(precioJusto(p, r.actual.frec))}/kg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
             Text("mayoreo ${pesos(r.actual.frec)}", style = MaterialTheme.typography.labelMedium)
             Text("${abs(r.vsPromedio).roundToInt()}% abajo de lo normal", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        }
+        BotonCarritoTarjeta(p.nombreVisible, enMandado, onAgregar, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
     }
 }

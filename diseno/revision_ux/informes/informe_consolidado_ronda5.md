@@ -68,8 +68,6 @@ permite la metodología, así que no hay ronda 6: lo que queda pendiente se list
 ## REBATIR
 
 - **ux-1, ui-6 (la portada entierra "Todos los productos"; quitar `minLines = 2`)**: la portada con secciones fue una decisión de la ronda 2; el buscador fijo y los chips llevan directo a la lista. `minLines = 2` alinea los precios entre tarjetas vecinas del carrusel. Sí se quitó la explicación repetida.
-- **ux-3 (cambiar de zona desde Gasolina, "Buscar en esta zona")**: es una función nueva, no un problema de uso; hoy se cambia con "Usar mi ubicación" o la central. Queda como idea.
-- **ux-5 (a) (carrito en las tarjetas del carrusel)**: función nueva; las tarjetas abren el detalle, que tiene "Agregar al mandado". Las partes (b) y (c) sí se corrigieron (abajo).
 - **ux-7 (Mis precios fuera del menú)**: decisión de la ronda 2 (se queda en el menú); se mitigó mostrando el último precio anotado en Detalle.
 - **ux-10 (pila de navegación, orden de tarjetas en Detalle)**: "Ver mandado" cambia de pestaña, y las pestañas tienen su propia pila. La tarjeta de alternativas sube solo cuando el producto está caro, a propósito.
 - **ux-12 (hoja inferior para "Ver todos los estados")**: la lista es la alternativa accesible al mapa; en una hoja inferior se pierde la relación con el mapa de arriba.
@@ -95,6 +93,14 @@ Al revisar el informe se vio que estos hallazgos no estaban corregidos ni rebati
 - ui-8 (c): divisor de Elegir central con el mismo margen de 16 dp que las demás listas (Precios no usa divisores: son filas de lista con su propio espacio).
 - ui-11 (c): los encabezados de Ajustes con el mismo espacio que `EncabezadoSeccion`.
 - ui-10 (c): en Mandado, el nombre se alinea arriba con el selector de cantidad.
+
+## Ideas que se hicieron después (v0.6.5)
+
+- ux-3: en el mapa de Gasolina, al moverlo lejos del centro aparece "Buscar en esta zona"; la lista y el mapa
+  buscan alrededor de ese punto ("En la zona que elegiste en el mapa") y hay "Volver a la central de …". Desde
+  la lista, "Buscar en otra zona (en el mapa)" lleva al mapa.
+- ux-5 (a): las tarjetas de "Barato esta semana" y "De temporada" tienen su botón de carrito (con palomita si
+  ya está en el mandado y aviso con "Deshacer"). Para TalkBack, la tarjeta y el carrito son elementos aparte.
 
 ## DECIDIR
 
