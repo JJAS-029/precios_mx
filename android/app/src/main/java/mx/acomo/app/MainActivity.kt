@@ -34,7 +34,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -168,6 +170,7 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
     fun irA(p: Pestana) { pila.clear(); pestana = p }
     val arriba = pila.lastOrNull()
     var gasEnMapa by remember { mutableStateOf(false) }
+    var altoBarra by remember { mutableStateOf(0) }
     // Un "Deshacer" pertenece a la pantalla donde se hizo la acción: al cambiar de pantalla se descarta.
     LaunchedEffect(arriba, pestana) { avisosHost.currentSnackbarData?.dismiss() }
 
@@ -194,11 +197,17 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
         }
 
         Scaffold(
-            // imePadding: con el teclado abierto (buscando) el "Deshacer" quedaba tapado.
-            snackbarHost = { SnackbarHost(avisosHost, Modifier.imePadding()) },
+            // Con el teclado abierto (buscando) el "Deshacer" quedaba tapado: sube lo que el teclado sobrepasa a la
+            // barra inferior (que queda detrás del teclado), ni más ni menos.
+            snackbarHost = {
+                val densidad = androidx.compose.ui.platform.LocalDensity.current
+                val teclado = WindowInsets.ime.getBottom(densidad)
+                val extra = with(densidad) { (teclado - altoBarra).coerceAtLeast(0).toDp() }
+                SnackbarHost(avisosHost, Modifier.padding(bottom = extra))
+            },
             bottomBar = {
                 if (arriba == null) {
-                    Column {
+                    Column(Modifier.onSizeChanged { altoBarra = it.height }) {
                         // Sin anuncio bajo el mapa de gasolina: quedaba pegado a la tarjeta y a sus botones.
                         if (!(pestana == Pestana.GASOLINA && gasEnMapa)) BannerAnuncio(estado.plus)
                         NavigationBar {
