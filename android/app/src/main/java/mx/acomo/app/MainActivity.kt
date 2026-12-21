@@ -301,6 +301,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                             onModo = vm::elegirModo,
                             onCambiarPlus = vm::cambiarPlus,
                             onVolver = { pila.removeAt(pila.lastIndex) },
+                            mercado = estado.mercadoActual,
+                            onCambiarMercado = { abrir("mercados") },
                         )
                     }
                     arriba == "misprecios" -> PantallaMisPrecios(

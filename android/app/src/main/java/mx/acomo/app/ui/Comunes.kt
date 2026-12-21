@@ -53,6 +53,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,7 +93,7 @@ fun CampoBusqueda(
     OutlinedTextField(
         value = valor,
         onValueChange = onCambio,
-        placeholder = { Text(texto, maxLines = 1) },
+        placeholder = { Text(texto, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = {
             if (valor.isNotEmpty()) {
@@ -105,6 +112,37 @@ fun CampoBusqueda(
         modifier = modifier.fillMaxWidth().semantics { contentDescription = descripcion },
     )
 }
+
+/**
+ * Elegir una opción entre pocas (combustible, tema, unidad, periodo): chips con palomita que pasan a otra línea con
+ * letra grande en vez de recortarse. TalkBack los lee como botones de opción dentro de un grupo.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SelectorUnico(opciones: List<String>, elegido: Int, onElegir: (Int) -> Unit, modifier: Modifier = Modifier) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.selectableGroup()) {
+        opciones.forEachIndexed { i, o ->
+            FilterChip(
+                selected = i == elegido,
+                onClick = { onElegir(i) },
+                modifier = Modifier.semantics { contentDescription = hablado(o); role = Role.RadioButton },
+                label = { Text(o) },
+                leadingIcon = if (i == elegido) ({ Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+            )
+        }
+    }
+}
+
+/**
+ * Cómo se dice un precio o cantidad en voz: "/kg" es "el kilo", "/L" "el litro", "½ kg" "medio kilo", "250 g"
+ * "250 gramos". Para TalkBack (si no, lee "barra ka ge").
+ */
+fun hablado(texto: String): String = texto
+    .replace("/½ kg", " el medio kilo").replace("/¼ kg", " el cuarto de kilo")
+    .replace("½ kg", "medio kilo").replace("¼ kg", "un cuarto de kilo")
+    .replace("/kg", " el kilo").replace("/L", " el litro").replace("/pza", " la pieza")
+    .replace(Regex("""(?<![\d.])1 kg\b"""), "1 kilo").replace(Regex("""(\d) kg\b"""), "$1 kilos").replace(Regex("""(\d) g\b"""), "$1 gramos")
+    .replace("≈", "unos")
 
 // ------------------------------------------------------------------ avisos (Snackbar)
 
@@ -142,7 +180,7 @@ fun EncabezadoSeccion(texto: String, modifier: Modifier = Modifier) {
 fun TituloTarjeta(texto: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
     Text(
         texto,
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
         color = color,
         modifier = modifier.semantics { heading() },
@@ -211,13 +249,13 @@ fun FilaInterruptor(titulo: String, descripcion: String?, activo: Boolean, onCam
 /** Tarjeta con el mercado elegido; al tocarla se abre el selector. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun BotonMercado(mercado: Mercado?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun BotonMercado(mercado: Mercado?, onClick: () -> Unit, modifier: Modifier = Modifier, margen: Dp = 16.dp) {
     Card(
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         shape = MaterialTheme.shapes.large,
         // Una sola lectura para TalkBack ("Tu central: Toluca…, botón, toca dos veces para cambiar de central").
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).clearAndSetSemantics {
+        modifier = modifier.fillMaxWidth().padding(horizontal = margen).clearAndSetSemantics {
             contentDescription = if (mercado != null) "Tu central: ${mercado.ciudad}, ${mercado.nombre}, ${mercado.estado}" else "Elegir mercado"
             role = Role.Button
             onClick(label = "cambiar de central") { onClick(); true }
@@ -284,7 +322,7 @@ fun LineaActualizacion(ultimaFecha: String, revisado: String?, modifier: Modifie
  */
 @Composable
 fun fondoInsignia(): Color =
-    if (fondoOscuro()) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f) else MaterialTheme.colorScheme.surfaceContainerLowest
+    if (fondoOscuro()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.surfaceContainerLowest
 
 /** Emoji del producto dentro de una forma expresiva. Es decorativo: TalkBack no lo lee. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -292,7 +330,8 @@ fun fondoInsignia(): Color =
 fun InsigniaProducto(
     producto: Producto,
     tamano: Dp = 44.dp,
-    fondo: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    // En modo oscuro, siempre el fondo claro opaco: un emoji verde oscuro se perdía sobre el gris oscuro.
+    fondo: Color = if (fondoOscuro()) fondoInsignia() else MaterialTheme.colorScheme.surfaceContainerHighest,
 ) {
     val forma = when (abs(producto.id.hashCode()) % 4) {
         0 -> MaterialShapes.Cookie6Sided
@@ -307,6 +346,16 @@ fun InsigniaProducto(
         // Tamaño fijo en dp: el emoji es decorativo y no debe desbordar la forma con letra grande.
         val densidad = androidx.compose.ui.platform.LocalDensity.current
         Text(producto.emoji, fontSize = with(densidad) { (tamano * 0.48f).toSp() })
+    }
+}
+
+/** "68% arriba de lo normal", "19% abajo de lo normal", "como lo normal". */
+fun contraLoNormal(valor: Double): String {
+    val r = valor.roundToInt()
+    return when {
+        r == 0 -> "como lo normal"
+        r > 0 -> "$r% arriba de lo normal"
+        else -> "${-r}% abajo de lo normal"
     }
 }
 

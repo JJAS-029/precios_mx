@@ -83,7 +83,9 @@ fun PantallaMisPrecios(
                 navigationIcon = { BotonVolver(onVolver) },
                 actions = {
                     if (registros.isNotEmpty()) {
-                        TextButton(onClick = { enviarTabla(contexto, registrosCsv(registros, mercados)) }) { Text("Enviar mis precios") }
+                        TextButton(onClick = { enviarTabla(contexto, registrosCsv(registros, mercados)) }) {
+                            Text("Enviar", Modifier.clearAndSetSemantics { contentDescription = "Enviar mis precios" })
+                        }
                     }
                 },
             )
@@ -113,21 +115,20 @@ fun PantallaMisPrecios(
                         // Si el precio se comparó con otra central (la persona cambió de ciudad), se dice cuál.
                         val otra = if (mercadoActual != null && r.mercado != mercadoActual) ciudades[r.mercado]?.let { " en $it" }.orEmpty() else ""
                         Column {
-                            Text("${veredicto(r.semaforo, r.factor)} · ${fechaCorta(r.fecha)}$lugar")
-                            Text("Mayoreo$otra ${pesos(r.mayoreo)} el kilo · ${sobreMayoreo(r.factor)}", style = MaterialTheme.typography.bodySmall)
-                        }
-                    },
-                    // Precio y borrar en una fila (antes el bote quedaba suelto debajo del precio).
-                    trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // El precio a la izquierda, bajo el nombre (a la derecha partía las líneas de abajo).
                             Text(
                                 "${pesos(r.precio)}/kg",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.clearAndSetSemantics { contentDescription = "pagaste ${pesos(r.precio)} el kilo" },
                             )
-                            IconButton(onClick = { aBorrar = r }) { Icon(Icons.Outlined.Delete, contentDescription = "Borrar precio de ${r.producto}") }
+                            Text("${veredicto(r.semaforo, r.factor)} · ${fechaCorta(r.fecha)}$lugar")
+                            Text("Mayoreo$otra ${pesos(r.mayoreo)} el kilo · ${sobreMayoreo(r.factor)}", style = MaterialTheme.typography.bodySmall)
                         }
+                    },
+                    trailingContent = {
+                        IconButton(onClick = { aBorrar = r }) { Icon(Icons.Outlined.Delete, contentDescription = "Borrar precio de ${r.producto}") }
                     },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.clickable(onClickLabel = "Ver precio de hoy") { onAbrirProducto(r.productoId) },
@@ -170,10 +171,15 @@ private fun Resumen(registros: List<RegistroPrecio>) {
             Text(
                 (if (registros.size == 1) (if (justos == 1) "Fue un precio justo" else "No fue un precio justo")
                 else "$justos de ${registros.size} fueron precios justos") +
-                    ". En promedio, ${sobreMayoreo(promedio)} (normal en el puesto).",
+                    ". En promedio, ${sobreMayoreo(promedio)}" + when {
+                        // La aclaración depende de lo que de verdad pasó (antes siempre decía "normal en el puesto").
+                        promedio < 1.0 -> "."
+                        justos * 2 >= registros.size -> " (dentro de lo normal en el puesto)."
+                        else -> " (arriba de lo normal en el puesto)."
+                    },
             )
             Text(
-                "Con \"Enviar mis precios\" nos mandas estos precios por correo (a ${CORREO_APP}). Nos ayudan a ajustar el " +
+                "Con \"Enviar\" (arriba) nos mandas estos precios por correo (a ${CORREO_APP}). Nos ayudan a ajustar el " +
                     "semáforo con precios reales. No se envía nada más.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

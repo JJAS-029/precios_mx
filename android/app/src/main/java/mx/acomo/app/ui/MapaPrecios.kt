@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.SegmentedButton
@@ -108,22 +109,14 @@ fun TarjetaMapa(indice: Indice, productoId: String, mercado: Mercado) {
     val oscuro = fondoOscuro()
 
     Tarjeta {
-        TituloTarjeta("En el país")
+        TituloTarjeta("Mayoreo en el país")
         Text(
-            "Precio típico: ${pesos(pais.tipico)}/kg (la mitad de las centrales de abasto vende más barato y la otra mitad, más caro). " +
+            "Precio típico: ${pesos(pais.tipico)} el kilo (la mitad de las centrales de abasto vende más barato y la otra mitad, más caro). " +
                 if (porCentral) "Toca una central en el mapa o abre la lista abajo." else "Toca un estado en el mapa o abre la lista abajo.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            listOf(false to "Por estado", true to "Por central").forEachIndexed { i, (valor, texto) ->
-                SegmentedButton(
-                    selected = porCentral == valor,
-                    onClick = { porCentral = valor },
-                    shape = SegmentedButtonDefaults.itemShape(i, 2),
-                ) { Text(texto, maxLines = 1) }
-            }
-        }
+        SelectorUnico(listOf("Por estado", "Por central"), if (porCentral) 1 else 0, { porCentral = it == 1 }, Modifier.padding(top = 8.dp))
         if (porCentral) {
             MapaCentrales(m, pais, centralElegida, oscuro, Modifier.padding(top = 12.dp)) { centralElegida = it }
             DetalleCentral(pais, centralElegida)
@@ -286,7 +279,7 @@ private fun DetalleCentral(pais: PreciosPais, id: String?) {
         }
         val (m, precio) = dato
         Text("${m.ciudad}, ${m.estado}", fontWeight = FontWeight.Bold)
-        Text("${pesos(precio)}/kg · ${comparacion(pais.diferencia(precio))}", style = MaterialTheme.typography.bodyMedium)
+        Text("${pesos(precio)} el kilo · ${comparacion(pais.diferencia(precio))}", style = MaterialTheme.typography.bodyMedium)
         Text(m.nombre, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -304,8 +297,10 @@ private fun ListaCentrales(pais: PreciosPais, propia: String, elegida: String?, 
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .background(if (m.id == elegida) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
-                .selectable(selected = m.id == elegida, role = Role.Button) { onElegir(m.id) }
-                .padding(horizontal = 4.dp),
+                // La elegida no se marca solo con el fondo: lleva borde y palomita.
+                .then(if (m.id == elegida) Modifier.border(2.dp, MaterialTheme.colorScheme.onSecondaryContainer, RoundedCornerShape(8.dp)) else Modifier)
+                .selectable(selected = m.id == elegida, role = Role.RadioButton) { onElegir(m.id) }
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -318,7 +313,8 @@ private fun ListaCentrales(pais: PreciosPais, propia: String, elegida: String?, 
                 color = secundario,
                 modifier = Modifier.padding(end = 8.dp),
             )
-            Text("${pesos(precio)}/kg", fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal)
+            Text("${pesos(precio)}/kg", fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.semantics { contentDescription = "${pesos(precio)} el kilo" })
+            if (m.id == elegida) Icon(Icons.Filled.Check, contentDescription = null, Modifier.padding(start = 4.dp).size(18.dp))
         }
     }
 }
@@ -337,7 +333,7 @@ private fun DetalleEstado(pais: PreciosPais, estado: String?, tieneCentral: Bool
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            Text("${pesos(dato.precio)}/kg · ${comparacion(pais.diferencia(dato))}", style = MaterialTheme.typography.bodyMedium)
+            Text("${pesos(dato.precio)} el kilo · ${comparacion(pais.diferencia(dato))}", style = MaterialTheme.typography.bodyMedium)
             val ciudades = dato.mercados.map { it.ciudad }.distinct()
             val n = dato.mercados.size
             Text(
@@ -399,8 +395,10 @@ private fun ListaEstados(pais: PreciosPais, propio: String, elegido: String?, on
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .background(if (e.estado == elegido) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
-                .selectable(selected = e.estado == elegido, role = Role.Button) { onElegir(e.estado) }
-                .padding(horizontal = 4.dp),
+                // La elegida no se marca solo con el fondo: lleva borde y palomita.
+                .then(if (e.estado == elegido) Modifier.border(2.dp, MaterialTheme.colorScheme.onSecondaryContainer, RoundedCornerShape(8.dp)) else Modifier)
+                .selectable(selected = e.estado == elegido, role = Role.RadioButton) { onElegir(e.estado) }
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -415,7 +413,8 @@ private fun ListaEstados(pais: PreciosPais, propio: String, elegido: String?, on
                 color = secundario,
                 modifier = Modifier.padding(end = 8.dp),
             )
-            Text("${pesos(e.precio)}/kg", fontWeight = if (esPropio) FontWeight.Bold else FontWeight.Normal)
+            Text("${pesos(e.precio)}/kg", fontWeight = if (esPropio) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.semantics { contentDescription = "${pesos(e.precio)} el kilo" })
+            if (e.estado == elegido) Icon(Icons.Filled.Check, contentDescription = null, Modifier.padding(start = 4.dp).size(18.dp))
         }
     }
 }

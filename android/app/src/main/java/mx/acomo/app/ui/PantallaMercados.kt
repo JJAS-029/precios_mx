@@ -70,6 +70,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -179,11 +181,14 @@ fun PantallaMercados(
         LaunchedEffect(lat) {
             if (lat != null) listaEstado.animateScrollToItem(if (onVolver == null) 4 else 3)
         }
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), state = listaEstado) {
-            if (onVolver == null) {
-                item { Presentacion() }
+        // Al escribir, se ocultan la presentación y el botón: el buscador sube y caben los resultados sobre el teclado.
+        val escribiendo = busqueda.isNotBlank()
+        LaunchedEffect(escribiendo) { if (escribiendo) listaEstado.scrollToItem(0) }
+        LazyColumn(Modifier.padding(padding).fillMaxSize().imePadding().selectableGroup(), state = listaEstado) {
+            if (onVolver == null && !escribiendo) {
+                item(key = "presentacion") { Presentacion() }
             }
-            item {
+            if (!escribiendo) item(key = "explicacion") {
                 // Al cambiar de central, la barra ya dice "¿Dónde compras?": no se repite.
                 if (onVolver == null) EncabezadoSeccion("¿Dónde compras?", Modifier.padding(top = 0.dp))
                 Text(
@@ -193,7 +198,7 @@ fun PantallaMercados(
                     modifier = Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp),
                 )
             }
-            item {
+            if (!escribiendo) item(key = "ubicacion") {
                 Button(
                     shapes = ButtonDefaults.shapes(),
                     onClick = usarUbicacion,
@@ -205,13 +210,14 @@ fun PantallaMercados(
                     Text(if (buscando) "Buscando tu ubicación…" else "Usar mi ubicación")
                 }
                 Text(
-                    aviso ?: "Tu ubicación solo se usa en tu teléfono para ordenar los mercados por cercanía.",
+                    aviso ?: "Tu ubicación solo se usa en tu teléfono para ordenar las centrales por cercanía.",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (aviso != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp, 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-            item {
+            // Clave fija: al ocultarse lo de arriba, el buscador conserva el foco y el teclado.
+            item(key = "buscador") {
                 CampoBusqueda(
                     valor = busqueda,
                     onCambio = { busqueda = it },
@@ -230,7 +236,9 @@ fun PantallaMercados(
                 }
             }
             var estadoAnterior: String? = null
-            ordenados.forEach { (m, km) ->
+            // La central actual ya está arriba: no se repite en la lista por estado.
+            val arriba = if (lat == null && busqueda.isBlank()) actual?.id else null
+            ordenados.filter { it.first.id != arriba }.forEach { (m, km) ->
                 // Sin ubicación, la lista va por estado: un encabezado por cada uno.
                 if (km == null && m.estado != estadoAnterior) {
                     estadoAnterior = m.estado

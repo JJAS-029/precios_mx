@@ -72,8 +72,8 @@ fun TarjetaAlternativas(
             )
             if (conviene) {
                 Text(
-                    "${producto.nombreVisible} está ${porcentaje(resumen.vsPromedio)} sobre su promedio; " +
-                        "${mejor.producto.nombreVisible.lowercase()} está ${porcentaje(mejor.resumen.vsPromedio)} del suyo.",
+                    "${producto.nombreVisible} está ${contraLoNormal(resumen.vsPromedio)}; " +
+                        "${mejor.producto.nombreVisible.lowercase()} está ${contraLoNormal(mejor.resumen.vsPromedio)}.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp),
                 )
@@ -102,16 +102,27 @@ private fun FilaAlternativa(p: Producto, r: Resumen, motivo: String, onClick: ()
         InsigniaProducto(p, tamano = 40.dp)
         Spacer(Modifier.width(12.dp))
         // El cambio va bajo el nombre (no a la derecha): con letra grande el nombre quedaba en una palabra por línea.
+        // Con letra grande el precio va bajo el nombre: a la derecha lo partía en una palabra por línea.
+        val grande = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
+        val precio: @Composable () -> Unit = {
+            Text(
+                "hasta ${precioJustoTexto(p, r.actual.frec)}/kg",
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clearAndSetSemantics { contentDescription = "precio justo hasta ${precioJustoTexto(p, r.actual.frec)} el kilo" },
+            )
+        }
         Column(Modifier.weight(1f)) {
             Text(p.nombreVisible, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(motivo, style = MaterialTheme.typography.labelMedium)
             VsPromedio(r.vsPromedio)
+            if (grande) precio()
         }
         Spacer(Modifier.width(8.dp))
-        Text(
-            "hasta ${precioJustoTexto(p, r.actual.frec)}/kg",
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = "precio justo hasta ${precioJustoTexto(p, r.actual.frec)} el kilo" },
+        if (!grande) precio()
+        // Flecha: se ve que la fila abre el producto (como en "Está caro, mejor cambia" de Precios).
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

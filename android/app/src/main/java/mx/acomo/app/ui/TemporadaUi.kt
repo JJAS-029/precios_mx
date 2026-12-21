@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -115,7 +116,8 @@ private fun textoMes(i: Int, v: Double?): String {
 private fun BarrasMeses(indice: List<Double?>, mes: Int, modifier: Modifier) {
     val oscuro = fondoOscuro()
     val linea = MaterialTheme.colorScheme.outline
-    val sinDato = MaterialTheme.colorScheme.outlineVariant
+    // outline (no outlineVariant): el punto de "sin datos" también tiene contraste ≥ 3:1.
+    val sinDato = MaterialTheme.colorScheme.outline
     val borde = MaterialTheme.colorScheme.outline
     val resalte = MaterialTheme.colorScheme.onSurface
     var tocado by remember(indice) { mutableStateOf(mes) }
@@ -135,10 +137,12 @@ private fun BarrasMeses(indice: List<Double?>, mes: Int, modifier: Modifier) {
             val barra = ancho * 0.6f
             val medio = size.height / 2
             val tope = 0.30 // ±30 % llena media altura
+            // La línea base primero: así no atraviesa el marco del mes elegido.
+            drawLine(linea, Offset(0f, medio), Offset(size.width, medio), strokeWidth = 1.dp.toPx())
             indice.forEachIndexed { i, v ->
                 val x = i * ancho + (ancho - barra) / 2
                 if (v == null) {
-                    drawCircle(sinDato, radius = 2.dp.toPx(), center = Offset(x + barra / 2, medio))
+                    drawCircle(sinDato, radius = 3.dp.toPx(), center = Offset(x + barra / 2, medio))
                     return@forEachIndexed
                 }
                 val d = (v - 1).coerceIn(-tope, tope)
@@ -156,8 +160,11 @@ private fun BarrasMeses(indice: List<Double?>, mes: Int, modifier: Modifier) {
                     )
                 }
             }
-            drawLine(linea, Offset(0f, medio), Offset(size.width, medio), strokeWidth = 1.dp.toPx())
         }
+        // Iniciales del eje (decorativas, ocultas a TalkBack): crecen con la letra del sistema solo hasta 1.3,
+        // para que las 12 quepan en su columna de ~24 dp.
+        val densidad = LocalDensity.current
+        val tamanoInicial = MaterialTheme.typography.labelMedium.fontSize * (minOf(densidad.fontScale, 1.3f) / densidad.fontScale)
         Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
             INICIALES.forEachIndexed { i, letra ->
                 Text(
@@ -165,6 +172,7 @@ private fun BarrasMeses(indice: List<Double?>, mes: Int, modifier: Modifier) {
                     Modifier.weight(1f),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelMedium,
+                    fontSize = tamanoInicial,
                     fontWeight = if (i == tocado) FontWeight.Black else FontWeight.Normal,
                     color = if (i == tocado) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -213,15 +221,17 @@ fun SeccionTemporada(productos: List<Pair<Producto, Double>>, onAbrir: (String) 
                         p.nombreVisible,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 2,
+                        maxLines = 3,
                         minLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     p.resumen()?.let {
+                        val justo = "hasta ${mx.acomo.app.data.pesosRedondo(it.actual.frec * mx.acomo.app.data.factorMenudeo(p.categoria))}/kg"
                         Text(
-                            "hasta ${mx.acomo.app.data.pesosRedondo(it.actual.frec * mx.acomo.app.data.factorMenudeo(p.categoria))}/kg",
+                            justo,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Black,
+                            modifier = Modifier.clearAndSetSemantics { contentDescription = hablado(justo) },
                         )
                     }
                     Text(

@@ -113,6 +113,9 @@ fun PantallaAjustes(
     onModo: (ModoTema) -> Unit,
     onCambiarPlus: (Boolean) -> Unit,
     onVolver: () -> Unit,
+    /** Central elegida (rige Precios, Mandado y Gasolina) y cómo cambiarla. */
+    mercado: mx.acomo.app.data.Mercado? = null,
+    onCambiarMercado: () -> Unit = {},
 ) {
     val avisosUi = LocalAvisos.current
     val actividad = LocalActivity.current
@@ -144,23 +147,30 @@ fun PantallaAjustes(
                 )
             }
 
+            Titulo("Tu central de abasto")
+            BotonMercado(mercado, onCambiarMercado, margen = 0.dp)
+
+            Titulo("Avisos")
+            SeccionAvisos(
+                avisos, seguidos, onAvisos,
+                onQuitar = { id, nombre ->
+                    onDejarDeSeguir(id)
+                    avisosUi.mostrar("Ya no sigues $nombre", "Deshacer") { onVolverASeguir(id, nombre) }
+                },
+                avisosTemporada, onAvisosTemporada, onPermiso,
+                onAbrirProducto,
+            )
+
             Titulo("Modo")
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                ModoTema.entries.forEachIndexed { i, m ->
-                    SegmentedButton(
-                        selected = m == modo,
-                        onClick = { onModo(m) },
-                        shape = SegmentedButtonDefaults.itemShape(i, ModoTema.entries.size),
-                    ) { Text(m.nombre, maxLines = 1) }
-                }
-            }
+            SelectorUnico(ModoTema.entries.map { it.nombre }, ModoTema.entries.indexOf(modo), { onModo(ModoTema.entries[it]) })
 
             Titulo("Color")
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 shape = MaterialTheme.shapes.large,
             ) {
-                Column(Modifier.selectableGroup()) {
+                // Grupo de opciones solo si hay varias elegibles (sin Plus, las bloqueadas son botones).
+                Column(if (plus) Modifier.selectableGroup() else Modifier) {
                     EstiloColor.entries
                         .filter { it != EstiloColor.DINAMICO || EstiloColor.dinamicoDisponible }
                         .forEach { e ->
@@ -223,16 +233,6 @@ fun PantallaAjustes(
                 }
             }
 
-            Titulo("Avisos")
-            SeccionAvisos(
-                avisos, seguidos, onAvisos,
-                onQuitar = { id, nombre ->
-                    onDejarDeSeguir(id)
-                    avisosUi.mostrar("Ya no sigues $nombre", "Deshacer") { onVolverASeguir(id, nombre) }
-                },
-                avisosTemporada, onAvisosTemporada, onPermiso,
-                onAbrirProducto,
-            )
 
             if (BuildConfig.DEBUG) {
                 Titulo("Pruebas (solo en versión de desarrollo)")
@@ -248,7 +248,7 @@ fun PantallaAjustes(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 shape = MaterialTheme.shapes.large,
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { SeccionFuentes() }
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) { SeccionFuentes() }
             }
 
             Titulo("Acerca de")
@@ -354,21 +354,22 @@ private fun SeccionAvisos(
         shape = MaterialTheme.shapes.large,
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            // Sin permiso del teléfono, el aviso va primero y los interruptores no se muestran encendidos
-            // (antes se veían en verde aunque no fuera a llegar nada).
+            // Sin permiso del teléfono: una nota (no un error) con el botón para permitirlas. Los interruptores
+            // muestran lo que la persona eligió y se pueden apagar sin dar permiso.
             if ((avisos || avisosTemporada) && !permiso) {
                 Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 ) {
                     Column(Modifier.padding(12.dp)) {
                         Text(
-                            "Los avisos están en pausa: el teléfono no permite notificaciones de ¿A cómo?.",
+                            "Para que te lleguen estos avisos, permite las notificaciones de ¿A cómo? en tu teléfono.",
                             style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
-                        FilledTonalButton(onClick = pedirPermiso, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 8.dp)) {
+                        Button(onClick = pedirPermiso, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 8.dp)) {
                             Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                             Spacer(Modifier.width(8.dp))
                             Text("Activar notificaciones")
@@ -379,7 +380,7 @@ private fun SeccionAvisos(
             FilaInterruptor(
                 "Avisarme cuando bajen",
                 "De los productos que sigues. Se revisa cada semana, cuando salen precios nuevos.",
-                avisos && permiso,
+                avisos,
                 onCambiar = { activo ->
                     onAvisos(activo)
                     if (activo && !permiso) pedirPermiso()
@@ -389,7 +390,7 @@ private fun SeccionAvisos(
             FilaInterruptor(
                 "Avisarme cuando empiece una temporada",
                 "Por ejemplo: \"Empieza la temporada de mandarina\". Un aviso al mes como máximo.",
-                avisosTemporada && permiso,
+                avisosTemporada,
                 onCambiar = { activo ->
                     onAvisosTemporada(activo)
                     if (activo && !permiso) pedirPermiso()

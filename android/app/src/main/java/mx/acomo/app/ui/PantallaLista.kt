@@ -83,6 +83,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Brush
+import mx.acomo.app.data.cantidad
+import mx.acomo.app.data.DIAS_DESACTUALIZADO
+import mx.acomo.app.data.diasDesde
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -214,7 +219,8 @@ fun PantallaLista(
                 }
             } else {
                 onAgregarMandado(p)
-                avisos.mostrar("Agregaste ${p.nombreVisible.lowercase()} al mandado.", "Deshacer") { onQuitarMandado(p) }
+                // Dice cuánto se agregó (1 kg, 250 g o 1 pieza): se ajusta en Mandado si hace falta.
+                avisos.mostrar("Agregaste ${cantidad(articuloNuevo(p))} de ${p.nombreVisible.lowercase()} al mandado.", "Deshacer") { onQuitarMandado(p) }
             }
         }
         val fila: @Composable (Pair<Producto, Resumen>) -> Unit = { (p, r) ->
@@ -238,11 +244,15 @@ fun PantallaLista(
                         busqueda = it
                         alInicio()
                     },
-                    texto = "Buscar producto: jitomate, limón…",
+                    texto = "Buscar: jitomate, limón…",
                     descripcion = "Buscar producto",
                     modifier = Modifier.padding(16.dp, 4.dp, 16.dp, 4.dp),
                 )
+                // Si hay más filtros a la derecha (Huevo, Pollo), el borde se desvanece: se nota que hay más.
+                val filtrosEstado = rememberLazyListState()
+                Box {
                 LazyRow(
+                    state = filtrosEstado,
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.selectableGroup(),
@@ -257,6 +267,14 @@ fun PantallaLista(
                         )
                     }
                 }
+                if (filtrosEstado.canScrollForward) {
+                    val fondo = MaterialTheme.colorScheme.surface
+                    Box(
+                        Modifier.align(Alignment.CenterEnd).width(48.dp).height(48.dp)
+                            .background(Brush.horizontalGradient(listOf(fondo.copy(alpha = 0f), fondo))),
+                    )
+                }
+                }
                 HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listaEstado, contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -269,6 +287,19 @@ fun PantallaLista(
                             revisado = estado.indice?.generado,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
                         )
+                        // Qué es "hasta", desde arriba: las tarjetas de abajo ya lo usan.
+                        Text(
+                            "\"Hasta\" es lo justo por kilo en mercado o tianguis; el mayoreo es lo que se paga en la central.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp),
+                        )
+                    }
+                } else {
+                    // Al buscar o filtrar: el aviso de datos viejos también se ve.
+                    val dias = diasDesde(datos.fechaDatos)
+                    if (dias != null && dias > DIAS_DESACTUALIZADO) item {
+                        LineaActualizacion(datos.fechaDatos, null, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
                     }
                 }
                 estado.error?.let { msg -> item { Aviso(msg, onActualizar) } }
@@ -302,10 +333,9 @@ fun PantallaLista(
                         },
                         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    // Qué es "hasta" y qué es el mayoreo; al buscar se omite para dejar lugar a los resultados.
-                    if (portada) Text(
-                        "\"Hasta\": lo justo por kilo en mercado o tianguis. Abajo, el mayoreo de la central y su cambio " +
-                            "contra la semana pasada.",
+                    // Pista breve (la explicación completa está arriba en la portada).
+                    Text(
+                        "\"Hasta\": lo justo en el puesto. Abajo, el mayoreo y su cambio en la semana (sem.).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
@@ -347,7 +377,7 @@ private fun precioJusto(p: Producto, mayoreo: Double): Double = mayoreo * factor
 
 /** Factor de ancho de las tarjetas de carrusel según la letra del sistema (1 a 1.4). */
 @Composable
-internal fun escalaTarjeta(): Float = LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
+internal fun escalaTarjeta(): Float = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
 
 private fun descripcionPrecio(p: Producto, precio: Double, vsPromedio: Double?): String = buildString {
     append(p.nombreVisible).append(", precio justo hasta ").append(pesosRedondo(precioJusto(p, precio))).append(" el kilo")
@@ -382,7 +412,7 @@ private fun TarjetaBarato(p: Producto, r: Resumen, onClick: () -> Unit) {
                 p.nombreVisible,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                maxLines = 2,
+                maxLines = 3,
                 minLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -402,6 +432,9 @@ private fun FilaProducto(
     onAbrir: (String) -> Unit,
     onAgregar: () -> Unit,
 ) {
+    val grande = LocalDensity.current.fontScale >= 1.3f
+    val precioHablado = "precio justo hasta ${pesosRedondo(precioJusto(p, r.actual.frec))} el kilo, mayoreo ${pesos(r.actual.frec)}" +
+        (r.cambioSemanal?.let { ", " + cambioHablado(it, "contra la semana pasada") } ?: "")
     ListItem(
         leadingContent = { InsigniaProducto(p) },
         headlineContent = { Text(p.nombreVisible, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -409,6 +442,13 @@ private fun FilaProducto(
             val calidad = if (p.calidad.isBlank() || p.calidad == "Primera") "" else " · ${p.calidad}"
             Column {
                 Text("${categoriaVisible(p)}$calidad")
+                // Con letra grande, el precio va aquí (a la derecha aplastaba el nombre).
+                if (grande) Text(
+                    "hasta ${pesosRedondo(precioJusto(p, r.actual.frec))}/kg",
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = precioHablado },
+                )
                 // Mayoreo y su cambio: dato secundario (TalkBack lo lee junto al precio, a la derecha).
                 // FlowRow: con letra grande "▲ +13%" baja completo en vez de partirse.
                 FlowRow(
@@ -418,17 +458,16 @@ private fun FilaProducto(
                 ) {
                     Text("mayoreo ${pesos(r.actual.frec)}", style = MaterialTheme.typography.labelMedium)
                     Cambio(r.cambioSemanal)
+                    // "sem.": el cambio es contra la semana pasada (no contra lo normal, como en las tarjetas de arriba).
+                    if (r.cambioSemanal != null && abs(r.cambioSemanal) >= 0.5) Text("sem.", style = MaterialTheme.typography.labelMedium)
                 }
             }
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(
+                if (!grande) Column(
                     horizontalAlignment = Alignment.End,
-                    modifier = Modifier.clearAndSetSemantics {
-                        contentDescription = "precio justo hasta ${pesosRedondo(precioJusto(p, r.actual.frec))} el kilo, mayoreo ${pesos(r.actual.frec)}" +
-                            (r.cambioSemanal?.let { ", " + cambioHablado(it, "contra la semana pasada") } ?: "")
-                    },
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = precioHablado },
                 ) {
                     Text("hasta", style = MaterialTheme.typography.labelMedium)
                     Text("${pesosRedondo(precioJusto(p, r.actual.frec))}/kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -454,10 +493,10 @@ private fun Aviso(texto: String, onReintentar: () -> Unit) {
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp),
     ) {
         Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(texto, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodySmall)
+            Text(texto, Modifier.weight(1f).padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall)
             TextButton(
                 onClick = onReintentar,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),

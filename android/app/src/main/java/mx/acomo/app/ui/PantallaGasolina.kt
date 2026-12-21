@@ -24,6 +24,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Button
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Star
@@ -141,6 +146,15 @@ fun PantallaGasolina(
     }
     val h24 = remember { android.text.format.DateFormat.is24HourFormat(contexto) }
 
+    fun referencia() = mercado?.let { "Medimos desde la central de abasto de ${it.ciudad}." } ?: "Elige una central o usa tu ubicación."
+    val avisos = LocalAvisos.current
+    // Quitar una favorita se puede deshacer (la estrella se roza fácil al desplazar).
+    val cambiarFavorita = { e: Estacion ->
+        val era = e.i.toString() in favoritas
+        onFavorita(e)
+        if (era) avisos.mostrar("Quitaste ${e.n} de tus gasolineras.", "Deshacer") { onFavorita(e) }
+    }
+
     fun ubicar() {
         if (buscando) return
         buscando = true
@@ -148,12 +162,12 @@ fun PantallaGasolina(
         alcance.launch {
             val loc = obtenerUbicacion(contexto)
             if (loc != null) { punto = loc.latitude to loc.longitude; desdeUbicacion = true }
-            else errorUbicacion = "No pudimos saber dónde estás (revisa que la ubicación esté encendida). Usamos el centro de tu ciudad."
+            else errorUbicacion = "No pudimos saber dónde estás (revisa que la ubicación esté encendida). " + referencia()
             buscando = false
         }
     }
     val pedirPermiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) ubicar() else errorUbicacion = "Sin permiso de ubicación: usamos el centro de tu ciudad."
+        if (ok) ubicar() else errorUbicacion = "Sin permiso de ubicación. " + referencia()
     }
 
     LaunchedEffect(Unit) {
@@ -167,7 +181,7 @@ fun PantallaGasolina(
             TopAppBar(
                 title = { Text("Gasolina", modifier = Modifier.semantics { heading() }) },
                 actions = {
-                    IconButton(
+                    if (desdeUbicacion || buscando) IconButton(
                         enabled = !buscando,
                         onClick = {
                             if (tienePermisoUbicacion(contexto)) ubicar()
@@ -176,11 +190,15 @@ fun PantallaGasolina(
                     ) {
                         Icon(
                             Icons.Filled.MyLocation,
-                            contentDescription = if (buscando) "Buscando tu ubicación" else if (desdeUbicacion) "Actualizar mi ubicación" else "Usar mi ubicación",
+                            contentDescription = if (buscando) "Buscando tu ubicación" else "Actualizar mi ubicación",
                         )
                     }
+                    // Alternativa a deslizar hacia abajo (también en el mapa).
+                    IconButton(enabled = !cargando, onClick = onRecargar) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Actualizar precios")
+                    }
                     if (mapaDisponible) TextButton(onClick = { verMapa = !verMapa }) {
-                        Icon(if (verMapa) Icons.AutoMirrored.Filled.List else Icons.Outlined.Map, contentDescription = null)
+                        Icon(if (verMapa) Icons.AutoMirrored.Filled.List else Icons.Outlined.Map, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
                         Spacer(Modifier.width(6.dp))
                         Text(if (verMapa) "Lista" else "Mapa", fontWeight = FontWeight.Bold)
                     }
@@ -222,15 +240,10 @@ fun PantallaGasolina(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Combustible.entries.forEachIndexed { i, c ->
-                        SegmentedButton(
-                            selected = c == tipo,
-                            onClick = { tipo = c },
-                            shape = SegmentedButtonDefaults.itemShape(i, Combustible.entries.size),
-                        ) { Text(c.nombre, maxLines = 1) }
-                    }
-                }
+                SelectorUnico(
+                    Combustible.entries.map { it.nombre }, Combustible.entries.indexOf(tipo), { tipo = Combustible.entries[it] },
+                    Modifier.padding(top = 8.dp),
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp).selectableGroup()) {
                     RADIOS.forEach { r ->
                         FilterChip(
@@ -293,6 +306,8 @@ fun PantallaGasolina(
                         LeyendaGasolineras(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             val g = visibles.find { it.estacion.i == elegida }
+                            var altoTarjeta by remember { mutableStateOf(0.dp) }
+                            val densidad = LocalDensity.current
                             MapaGasolineras(
                                 gasolineras = visibles,
                                 centro = origen,
@@ -301,20 +316,22 @@ fun PantallaGasolina(
                                 favoritas = favoritas.keys,
                                 elegida = elegida,
                                 onElegir = { elegida = it },
-                                // Con la tarjeta abierta, el logo y la atribución del mapa suben para no quedar tapados.
-                                tarjetaAbierta = g != null,
+                                // Con la tarjeta abierta, el logo, la atribución y la cámara libran su alto real.
+                                altoTarjeta = if (g != null) altoTarjeta else 0.dp,
+                                onVerLista = { verMapa = false },
                                 modifier = Modifier.fillMaxSize(),
                             )
                             if (g != null) {
                                 TarjetaGasolineraMapa(
                                     g,
                                     favorita = g.estacion.i.toString() in favoritas,
-                                    onFavorita = { onFavorita(g.estacion) },
+                                    onFavorita = { cambiarFavorita(g.estacion) },
                                     diferencia = masBarata?.let { g.precio - it.precio }?.takeIf { g.estacion.i != masBarata.estacion.i },
-                                    esLaMasBarata = g.estacion.i == masBarata?.estacion?.i,
+                                    esLaMasBarata = masBarata != null && g.precio <= masBarata.precio + 0.005,
                                     onIr = { abrirEnMaps(g) },
                                     onCerrar = { elegida = null },
-                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                        .onSizeChanged { altoTarjeta = with(densidad) { it.height.toDp() } },
                                 )
                             }
                             if (porPrecio.isEmpty()) {
@@ -354,7 +371,7 @@ fun PantallaGasolina(
                             FilaGasolinera(
                                 g, esLaMasBarata = false, favorita = true,
                                 diferencia = g.precio - porPrecio.first().precio,
-                                onFavorita = { onFavorita(g.estacion) },
+                                onFavorita = { cambiarFavorita(g.estacion) },
                                 onIr = { abrirEnMaps(g) },
                                 onFila = { verEnMapa(g) },
                             )
@@ -362,17 +379,19 @@ fun PantallaGasolina(
                         }
                     }
                     item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            EncabezadoSeccion("Cerca de aquí", Modifier.weight(1f))
-                            TextButton(onClick = { porCercania = !porCercania }, modifier = Modifier.padding(end = 8.dp)) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            EncabezadoSeccion(if (desdeUbicacion) "Cerca de ti" else "Cerca de la central", Modifier.weight(1f))
+                            TextButton(
+                                onClick = { porCercania = !porCercania },
+                                modifier = Modifier.padding(end = 8.dp).semantics { onClick(label = "cambiar orden") { porCercania = !porCercania; true } },
+                            ) {
                                 Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     // Dice el orden actual, no el que se aplicará al tocar.
                                     if (porCercania) "Orden: más cercanas" else "Orden: más baratas",
                                     Modifier.clearAndSetSemantics {
-                                        contentDescription = "Ordenadas: " + (if (porCercania) "más cercanas primero" else "más baratas primero") +
-                                            ". Tocar para cambiar"
+                                        contentDescription = "Ordenadas: " + (if (porCercania) "más cercanas primero" else "más baratas primero")
                                     },
                                 )
                             }
@@ -390,9 +409,9 @@ fun PantallaGasolina(
                     }
                     items(lista.take(50), key = { it.estacion.i }) { g ->
                         FilaGasolinera(
-                            g, esLaMasBarata = g.estacion.i == masBarata?.estacion?.i,
+                            g, esLaMasBarata = masBarata != null && g.precio <= masBarata.precio + 0.005,
                             favorita = g.estacion.i.toString() in favoritas,
-                            onFavorita = { onFavorita(g.estacion) },
+                            onFavorita = { cambiarFavorita(g.estacion) },
                             onIr = { abrirEnMaps(g) },
                             onFila = { verEnMapa(g) },
                         )
@@ -444,24 +463,25 @@ private fun TarjetaResumenGasolina(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ),
-        // liveRegion: al cambiar combustible o radio, TalkBack lee el nuevo resumen.
-        modifier = Modifier.fillMaxWidth().padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
     ) {
         Column(
             Modifier
                 .then(if (onVer != null) Modifier.clickable(onClickLabel = "Ver en el mapa", onClick = onVer) else Modifier)
                 .padding(20.dp)
-                .semantics(mergeDescendants = true) {},
+                // liveRegion en el mismo nodo que tiene el texto: al cambiar combustible o radio, TalkBack lo lee.
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         ) {
             Text(
                 (if (tipo == Combustible.DIESEL) "El diésel más barato" else "La ${tipo.nombre} más barata") + " a ${radio.toInt()} km",
                 style = MaterialTheme.typography.labelLarge)
-            Text("${pesos(r.masBarata.precio)}/L", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
+            PrecioLitro(r.masBarata.precio, MaterialTheme.typography.displaySmall, FontWeight.Black)
             Text("${r.masBarata.estacion.n} · a ${distancia(r.masBarata.km)}", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val promedio = "Promedio cerca: ${pesos(r.promedio)}/L · ${lista.size} gasolineras"
             Text(
-                "Promedio cerca: ${pesos(r.promedio)}/L · ${lista.size} gasolineras",
+                promedio,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.padding(top = 6.dp).clearAndSetSemantics { contentDescription = hablado(promedio) },
             )
             if (r.ahorroTanque >= 1) {
                 Text(
@@ -471,8 +491,18 @@ private fun TarjetaResumenGasolina(
                 )
             }
         }
-        if (onIr != null) {
-            BotonIr(r.masBarata.estacion.n, onIr, Modifier.padding(start = 20.dp, bottom = 16.dp))
+        Row(Modifier.padding(start = 20.dp, end = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onIr != null) BotonIr(r.masBarata.estacion.n, onIr, destacado = true)
+            Spacer(Modifier.weight(1f))
+            if (onVer != null) {
+                TextButton(
+                    onClick = onVer,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                ) {
+                    Text("Ver en el mapa", fontWeight = FontWeight.Bold)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                }
+            }
         }
     }
 }
@@ -480,21 +510,34 @@ private fun TarjetaResumenGasolina(
 /** "Ir": abre la ruta en la app de mapas. TalkBack lo lee una sola vez, con el nombre de la gasolinera. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun BotonIr(nombre: String, onIr: () -> Unit, modifier: Modifier = Modifier) {
-    FilledTonalButton(
-        onClick = onIr,
-        shapes = ButtonDefaults.shapes(),
-        contentPadding = PaddingValues(horizontal = 14.dp),
-        modifier = modifier.clearAndSetSemantics {
-            contentDescription = "Cómo llegar a $nombre, abre la app de mapas"
-            role = Role.Button
-            onClick { onIr(); true }
-        },
-    ) {
+private fun BotonIr(nombre: String, onIr: () -> Unit, modifier: Modifier = Modifier, destacado: Boolean = false) {
+    val semantica = modifier.clearAndSetSemantics {
+        contentDescription = "Cómo llegar a $nombre, abre la app de mapas"
+        role = Role.Button
+        onClick { onIr(); true }
+    }
+    val contenido: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         Icon(Icons.Filled.Directions, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(6.dp))
         Text("Ir")
     }
+    // Sobre la tarjeta verde, botón relleno (el tonal casi no se distinguía de la tarjeta).
+    if (destacado) {
+        Button(onClick = onIr, shapes = ButtonDefaults.shapes(), contentPadding = PaddingValues(horizontal = 16.dp), modifier = semantica, content = contenido)
+    } else {
+        FilledTonalButton(onClick = onIr, shapes = ButtonDefaults.shapes(), contentPadding = PaddingValues(horizontal = 14.dp), modifier = semantica, content = contenido)
+    }
+}
+
+/** "$22.89/L" a la vista; "22.89 pesos el litro" para TalkBack. */
+@Composable
+private fun PrecioLitro(precio: Double, estilo: androidx.compose.ui.text.TextStyle, peso: FontWeight, modifier: Modifier = Modifier) {
+    Text(
+        "${pesos(precio)}/L",
+        style = estilo,
+        fontWeight = peso,
+        modifier = modifier.clearAndSetSemantics { contentDescription = "${pesos(precio)} el litro" },
+    )
 }
 
 /** Tarjeta de la gasolinera elegida en el mapa: el texto usa todo el ancho y se despega del mapa con sombra. */
@@ -512,7 +555,7 @@ private fun TarjetaGasolineraMapa(
     ElevatedCard(
         shape = MaterialTheme.shapes.large,
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp),
-        modifier = modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.fillMaxWidth().padding(12.dp),
     ) {
         Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -523,7 +566,8 @@ private fun TarjetaGasolineraMapa(
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    // Al abrirla (o elegir otra), TalkBack dice cuál es.
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 IconButton(onClick = onCerrar) { Icon(Icons.Filled.Close, contentDescription = "Cerrar detalle de ${g.estacion.n}") }
             }
@@ -534,12 +578,7 @@ private fun TarjetaGasolineraMapa(
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
             Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${pesos(g.precio)} el litro",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier.weight(1f),
-                )
+                PrecioLitro(g.precio, MaterialTheme.typography.headlineSmall, FontWeight.Black, Modifier.weight(1f))
                 BotonIr(g.estacion.n, onIr)
             }
         }
@@ -611,7 +650,7 @@ private fun FilaGasolinera(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text("${pesos(g.precio)} el litro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            PrecioLitro(g.precio, MaterialTheme.typography.titleMedium, FontWeight.Bold)
         }
         Spacer(Modifier.width(8.dp))
         BotonIr(g.estacion.n, onIr)
@@ -626,10 +665,13 @@ private fun AvisoError(mensaje: String, onReintentar: () -> Unit) {
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp),
     ) {
         Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(mensaje, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+            Text(
+                mensaje, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f).padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
             TextButton(
                 onClick = onReintentar,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),

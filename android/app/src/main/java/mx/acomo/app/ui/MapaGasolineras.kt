@@ -38,7 +38,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Button
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -97,8 +102,10 @@ fun MapaGasolineras(
     favoritas: Set<String>,
     elegida: Int?,
     onElegir: (Int?) -> Unit,
-    /** Hay una tarjeta abajo: el logo y la atribución del mapa suben para no quedar tapados. */
-    tarjetaAbierta: Boolean = false,
+    /** Alto de la tarjeta abierta abajo (0 = sin tarjeta): el logo, la atribución y la cámara la libran. */
+    altoTarjeta: Dp = 0.dp,
+    /** Sin conexión el estilo del mapa no carga: se ofrece volver a la lista (los precios sí están guardados). */
+    onVerLista: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val contexto = LocalContext.current
@@ -110,6 +117,7 @@ fun MapaGasolineras(
     }
     var mapa by remember { mutableStateOf<MapLibreMap?>(null) }
     var estilo by remember { mutableStateOf<Style?>(null) }
+    var sinMapa by remember { mutableStateOf(false) }
     val alElegir by rememberUpdatedState(onElegir)
     val colorTexto = if (oscuro) "#FFFFFF" else "#1A1C16"
     val colorHalo = if (oscuro) "#12140E" else "#FFFFFF"
@@ -139,6 +147,8 @@ fun MapaGasolineras(
     // Estilo (claro u oscuro) y capas.
     LaunchedEffect(oscuro) {
         estilo = null
+        sinMapa = false
+        vista.addOnDidFailLoadingMapListener { sinMapa = true }
         vista.getMapAsync { m ->
             m.uiSettings.isRotateGesturesEnabled = false
             m.uiSettings.isTiltGesturesEnabled = false
@@ -213,6 +223,7 @@ fun MapaGasolineras(
                 }
                 mapa = m
                 estilo = s
+                sinMapa = false
             }
         }
     }
@@ -227,12 +238,12 @@ fun MapaGasolineras(
 
     // Al elegir una gasolinera (p. ej. desde la lista o "Mis gasolineras"), si queda fuera de la vista o bajo la
     // tarjeta, la cámara se mueve para dejarla arriba de la tarjeta.
-    LaunchedEffect(mapa, elegida) {
+    LaunchedEffect(mapa, elegida, altoTarjeta) {
         val m = mapa ?: return@LaunchedEffect
         val g = gasolineras.find { it.estacion.i == elegida } ?: return@LaunchedEffect
         val destino = LatLng(g.estacion.a, g.estacion.o)
         val pt = m.projection.toScreenLocation(destino)
-        val tarjeta = 170 * densidad
+        val tarjeta = (altoTarjeta.value + 20) * densidad
         val margen = 24 * densidad
         val visible = vista.width > 0 && pt.x in margen..(vista.width - margen) && pt.y in margen..(vista.height - tarjeta)
         if (!visible) {
@@ -242,9 +253,9 @@ fun MapaGasolineras(
     }
 
     // Logo y atribución: arriba de la tarjeta cuando está abierta.
-    LaunchedEffect(mapa, tarjetaAbierta) {
+    LaunchedEffect(mapa, altoTarjeta) {
         val m = mapa ?: return@LaunchedEffect
-        val abajo = ((if (tarjetaAbierta) 150 else 8) * densidad).toInt()
+        val abajo = ((altoTarjeta.value + 8) * densidad).toInt()
         val izq = (8 * densidad).toInt()
         m.uiSettings.setLogoMargins(izq, 0, 0, abajo)
         m.uiSettings.setAttributionMargins((92 * densidad).toInt(), 0, 0, abajo)
@@ -294,6 +305,24 @@ fun MapaGasolineras(
                 mapa?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(centro.first, centro.second), zoom))
             }) { Icon(Icons.Filled.CenterFocusStrong, contentDescription = "Volver al centro") }
         }
+        if (sinMapa && estilo == null) {
+            Column(
+                Modifier.align(Alignment.Center).padding(24.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.large)
+                    .padding(20.dp)
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "El mapa necesita internet. Los precios guardados sí se pueden ver en la lista.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                )
+                if (onVerLista != null) {
+                    Button(onClick = onVerLista, modifier = Modifier.padding(top = 12.dp)) { Text("Ver en lista") }
+                }
+            }
+        }
     }
 }
 
@@ -306,15 +335,16 @@ fun LeyendaGasolineras(modifier: Modifier = Modifier) {
     FlowRow(
         modifier.clearAndSetSemantics { contentDescription = "Leyenda: azul, más barata; rojo, más cara; borde dorado, favorita." },
         verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text("Más barata", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         NivelPrecio.entries.forEach { n ->
-            Box(Modifier.padding(top = 2.dp).size(12.dp).background(ColoresMapa.de(n, oscuro), CircleShape).border(1.dp, borde, CircleShape))
+            Box(Modifier.size(12.dp).background(ColoresMapa.de(n, oscuro), CircleShape).border(1.dp, borde, CircleShape))
         }
         Text("Más cara", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.padding(top = 2.dp).size(12.dp).border(2.dp, Color(dorado(oscuro)), CircleShape))
+        Box(Modifier.size(12.dp).border(2.dp, Color(dorado(oscuro)), CircleShape))
         Text("Favorita", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

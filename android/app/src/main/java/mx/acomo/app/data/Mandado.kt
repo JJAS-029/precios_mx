@@ -50,7 +50,8 @@ data class LineaMandado(
 }
 
 data class Presupuesto(val lineas: List<LineaMandado>) {
-    val totalEstimado: Double get() = lineas.sumOf { it.subtotalEstimado ?: 0.0 }
+    /** Suma de los subtotales ya redondeados: cuadra con lo que se ve en cada fila. */
+    val totalEstimado: Double get() = lineas.sumOf { (it.subtotalEstimado ?: 0.0).roundToInt() }.toDouble()
     val totalMayoreo: Double get() = lineas.sumOf { it.subtotalMayoreo ?: 0.0 }
     val sinPrecio: Int get() = lineas.count { it.mayoreoKg == null }
 }

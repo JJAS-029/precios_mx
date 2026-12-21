@@ -66,12 +66,15 @@ fun TextoConEnlaces(vararg partes: Any, estilo: TextStyle = MaterialTheme.typogr
 /** Pie corto con la fuente del SNIIM enlazada. */
 @Composable
 fun FuenteSniim(detalle: String, modifier: Modifier = Modifier) {
-    TextoConEnlaces(
-        "Fuente: SNIIM, Secretaría de Economía (",
-        "economia-sniim.gob.mx" to Fuentes.SNIIM,
-        "). $detalle No es una app del gobierno.",
-        modifier = modifier,
-    )
+    // El enlace va en su propia fila tocable (en el párrafo medía ~16 dp de alto).
+    androidx.compose.foundation.layout.Column(modifier) {
+        Text(
+            "Fuente: SNIIM, Secretaría de Economía. $detalle No es una app del gobierno.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FilaEnlace("Sistema Nacional de Información e Integración de Mercados", "economia-sniim.gob.mx", Fuentes.SNIIM)
+    }
 }
 
 /** Fila tocable (48 dp o más) que abre un enlace oficial en el navegador. */

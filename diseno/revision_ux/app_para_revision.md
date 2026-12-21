@@ -1,7 +1,7 @@
 # ¿A cómo? — Documento para revisión de UI, UX, accesibilidad y usabilidad
 
-Versión de la app revisada: 0.6.3 (versionCode 14), Android, Kotlin + Jetpack Compose, Material 3 Expressive.
-Capturas: `diseno/revision_ux/capturas/ronda4/` (720×1600 de un teléfono de 1080×2400; el emulador usa reloj de
+Versión de la app revisada: 0.6.4 (versionCode 15), Android, Kotlin + Jetpack Compose, Material 3 Expressive.
+Capturas: `diseno/revision_ux/capturas/ronda5/` (720×1600 de un teléfono de 1080×2400; el emulador usa reloj de
 12 h). Código de la interfaz:
 `android/app/src/main/java/mx/acomo/app/ui/` y `android/app/src/main/java/mx/acomo/app/MainActivity.kt`.
 Nota del emulador: el mapa de gasolina (MapLibre) no dibuja texto en el emulador (ni nombres de calles ni las
@@ -38,76 +38,94 @@ Primer uso: título "Bienvenida", logo, "¿A cómo?" y una frase de qué hace la
 explica para qué sirve elegir central; botón principal de ancho completo "Usar mi ubicación" con aviso de privacidad;
 buscador común de la app (cápsula con borde); lista agrupada por estado (o por distancia si se usó la ubicación: la
 lista se desplaza a "Más cercanos a ti") con "Datos al <fecha>". Desde "Cambiar" se titula "¿Dónde compras?", tiene
-"Volver" y muestra arriba "Tu central actual". Sin conexión: presentación y estado vacío con "Reintentar".
+"Volver" y muestra arriba "Tu central actual" (que ya no se repite en la lista por estado). Al escribir en el
+buscador se ocultan la presentación, la explicación y el botón (el buscador sube y conserva el foco; los resultados caben
+sobre el teclado). Sin conexión: presentación y estado vacío con "Reintentar".
 
 ### 4.2 Precios (lista principal) — `02_lista_arriba.png`, `03_lista_productos.png`, `04_busqueda_deshacer.png`
 Barra superior con logo, "¿A cómo?", Ajustes y menú. **Buscador y filtros fijos** arriba (no se van al desplazar).
-Tarjeta del mercado con "Cambiar"; "Precios oficiales de mayoreo (SNIIM) del …"; secciones horizontales "Mis
+Tarjeta del mercado con "Cambiar"; "Precios oficiales de mayoreo (SNIIM) del …" y, desde arriba, qué es "hasta"
+(lo justo en el puesto) y qué es el mayoreo; si hay más filtros a la derecha, el borde de la fila se desvanece; secciones horizontales "Mis
 favoritos", "Barato esta semana", "De temporada en <mes>", "Está caro, mejor cambia" (solo sin búsqueda ni filtro).
 Lista de productos: la cifra principal ahora es el **precio justo en el puesto, "hasta $X/kg"**; debajo, en pequeño,
-"mayoreo $Y" y el cambio semanal (▲/▼ con color). Una línea explica qué es "hasta" y qué es el mayoreo. Botón de
-carrito para agregar al mandado (cambia a palomita; tocar la palomita lo quita), ambos con Snackbar "Deshacer" que
+"mayoreo $Y" y el cambio semanal (▲/▼ con color y "sem."). Con letra grande el precio pasa debajo del nombre. Botón de
+carrito para agregar al mandado ("Agregaste 1 kg de …"; cambia a palomita; tocar la palomita lo quita), ambos con Snackbar "Deshacer" que
 aparece sobre el teclado y restaura la cantidad que había. **Al buscar o filtrar**, se ocultan la tarjeta de la central,
-la fecha y la explicación (los resultados van primero); al empezar a escribir se busca en "Todos"; si hay un filtro y
+la fecha (queda una pista breve de "hasta"; si los datos son viejos, el aviso sí se ve); al empezar a escribir se busca en "Todos"; si hay un filtro y
 no hay resultados: "No encontramos X en frutas" + "Buscar X en todos". "Actualizar precios" confirma "Precios al día".
-Banner de anuncio rotulado "Anuncio" encima de la barra inferior.
+Banner de anuncio rotulado "Anuncio" encima de la barra inferior, con más separación de las pestañas.
 
 ### 4.3 Detalle de producto — `05_detalle_arriba.png` … `14_detalle_cercanos.png`
 Barra con "Volver", nombre, mercado y estrella de favorito. Orden:
 1. Tarjeta principal: "En mercado o tianguis, un precio justo es **hasta $X/kg**" + "¿Cómo se calcula?" (diálogo);
-   mayoreo de la semana y cambio semanal.
+   mayoreo de la semana y cambio semanal. Si la central lleva días sin publicar, un aviso aquí mismo.
 2. **"¿Cuánto te cobran?"**: chips "Por kilo / Por ½ kg / Por ¼ kg" (y "Por pieza" en productos por pieza); campo
-   con $ y la unidad; "Equivale a $X/kg"; resultado verde/amarillo/rojo con texto ("Buen precio", "Muy barato", "Un
+   con $ y la unidad; al elegir ½ kg, ¼ kg o pieza, antes de escribir ya dice "Por ½ kg, lo justo es hasta $53";
+   "Equivale a $X el kilo"; resultado verde/amarillo/rojo con texto ("Buen precio", "Muy barato", "Un
    poco caro", "Caro") anunciado por TalkBack, que se desplaza para verse sobre el teclado; debajo, lo justo en la
    unidad elegida ("Por ½ kg, lo justo es hasta $53"). Si el número parece mal escrito, en lugar del semáforo sale
-   "Revisa el número" con el caso y "Sí, es correcto". "¿Dónde? (opcional)" con botón para borrar y "Guardar en Mis
-   precios" (Snackbar con Deshacer; "Ver mis precios"). Si ya hay precios guardados: "Ver mis precios anotados".
+   "Revisa el número" con lo que se escribió y en qué unidad ("Escribiste $450 por medio kilo (son $900 el kilo)…")
+   y el botón con borde "Sí, es correcto" (umbral: más de 3 veces lo justo, o menos del 30 % del mayoreo).
+   "¿Dónde? (opcional)" con botón para borrar y "Guardar en Mis precios" (Snackbar con Deshacer; "Ver mis precios");
+   si después de guardar solo se cambia el lugar, el botón dice "Guardar con este lugar" y corrige ese registro (no lo
+   duplica). Si ya hay precios guardados: "Ver mis precios anotados". Quitar el favorito ofrece "Deshacer".
 3. "En tu mandado" (selector −/cantidad/+ o "Agregar al mandado") + "Avisarme cuando baje" (si faltan permisos de
-   notificación, botón "Activar notificaciones").
-4. "También te sirve" / "Está caro, mejor cambia" (esta última sube arriba del mandado cuando aplica).
+   notificación, botón "Activar notificaciones"). Con letra grande, el selector de cantidad baja a su propia línea.
+4. "También te sirve" / "Está caro, mejor cambia" (esta última sube arriba del mandado cuando aplica): "X está 68%
+   arriba de lo normal"; las filas llevan flecha ›.
 5. Sección plegable **"Más datos"** (cerrada; al abrir se desplaza a su inicio): "Mayoreo esta semana" ("Se vendió
    entre $X y $Y el kilo", lo normal de 8 semanas), "Mayoreo: ¿cómo ha cambiado?" con chips de periodo y flechas,
-   temporada (barras tocables), mapa "En el país" (por estado o central, lista, leyenda) y "En mercados cercanos"
-   (mayoreo por kilo). Pie con la fuente enlazada.
+   temporada (barras tocables), mapa "Mayoreo en el país" (por estado o central; la fila elegida de la lista lleva
+   borde y palomita) y "En centrales cercanas" (mayoreo por kilo; la más barata resaltada). Pie con la fuente y el
+   enlace del SNIIM como fila tocable de 56 dp (igual en Precios y Elegir mercado).
 
 ### 4.4 Mi mandado — `15_mandado.png`
-Total estimado grande, total de mayoreo, "Con precios de <ciudad> del <fecha>", "Compartir" y "Guardar lista"; listas guardadas con "Usar la lista X" y
-borrar; filas con emoji, nombre, subtotal ("≈ $X") y selector −/cantidad/+ de 48 dp (papelera al mínimo; "Deshacer");
-ajo y chiles empiezan en 250 g; "Agregar productos"; "Vaciar" arriba (con confirmación). Estado vacío con botón.
+"Vas a gastar hasta $X" (la suma exacta de los subtotales que se ven), total de mayoreo, "Con precios de <ciudad> del <fecha>", "Compartir" y "Guardar lista"; listas guardadas con "Usar la lista X" y
+borrar; la línea "Toca un producto para revisar su precio en el puesto"; filas con emoji, nombre, subtotal ("hasta $X") y selector −/cantidad/+ de 48 dp (papelera al mínimo; "Deshacer");
+ajo y chiles empiezan en 250 g; con letra grande el selector baja de línea; "Agregar productos"; "Vaciar" arriba (con confirmación). Estado vacío con botón.
 
 ### 4.5 Ajustes — `17_ajustes.png`, `18_ajustes_avisos.png`, `19_ajustes_fuentes.png`
-Tarjeta de Plus; modo Sistema/Claro/Oscuro; colores como opciones de radio (los de Plus con candado, tocables para ver
-Plus); avisos: si el teléfono no permite notificaciones, primero un recuadro "Los avisos están en pausa" con
-"Activar notificaciones" y los interruptores no se muestran encendidos; productos seguidos tocables (abren el
+Orden: tarjeta de Plus; "Tu central de abasto" (con "Cambiar"); avisos; modo (chips Sistema/Claro/Oscuro); colores
+como opciones de radio (los de Plus con candado, tocables para ver Plus). Avisos: si el teléfono no permite
+notificaciones, una nota (no un error) "Para que te lleguen estos avisos, permite las notificaciones…" con el botón
+"Activar notificaciones"; los interruptores muestran lo que la persona eligió y se pueden apagar sin dar permiso; productos seguidos tocables (abren el
 producto) con "Quitar"; "Pruebas" solo en la versión de desarrollo (las capturas son de esa versión); fuentes
 oficiales como filas con enlace externo; renuncia de responsabilidad; versión.
 
 ### 4.6 Gasolina — `20_gasolina_lista.png`, `21_gasolina_lista_abajo.png`, `22_gasolina_mapa.png`, `23_gasolina_mapa_tarjeta.png`
-Compactada: la ubicación es un icono en la barra superior (junto a "Mapa"/"Lista"); Magna/Premium/Diésel; radio
-3/5/10 km; una línea "Cerca de la central de abasto de <ciudad> · precios oficiales (CNE) <cuándo>" y, si no se usa
-la ubicación real, un botón "Usar mi ubicación". Deslizar hacia abajo vuelve a descargar. Lista: resumen tocable (lo
-muestra en el mapa) con "Ir", "Mis gasolineras", "Cerca de aquí" con "Orden: más baratas/más cercanas", la línea
-"Toca una gasolinera para verla en el mapa", filas con estrella, nombre, distancia, precio y "Ir"; pie con enlaces
+Barra superior: "Actualizar precios" (icono) y "Mapa"/"Lista"; el icono de ubicación solo aparece cuando ya se usa
+la ubicación (para actualizarla). Chips Magna/Premium/Diésel y 3/5/10 km; una línea "Cerca de la central de abasto de <ciudad> · precios oficiales (CNE) <cuándo>" y, si no se usa
+la ubicación real, un botón "Usar mi ubicación" (si falla, el aviso dice que se mide desde la central). Deslizar
+hacia abajo también vuelve a descargar. Lista: resumen con "Ir" (botón relleno) y "Ver en el mapa ›"; "Mis
+gasolineras"; "Cerca de la central" (o "Cerca de ti" con ubicación) con "Orden: más baratas/más cercanas", la línea
+"Toca una gasolinera para verla en el mapa", filas con estrella, nombre, distancia, precio ("$22.89/L", leído "el litro") y "Ir"; las empatadas en el precio
+más bajo dicen todas "la más barata"; quitar una favorita ofrece "Deshacer"; pie con enlaces
 como filas. Mapa: **sin anuncio**, puntos coloreados por nivel de precio (favoritas más grandes y con borde dorado),
 leyenda, acercar/alejar/centrar (neutros), tarjeta elevada de la elegida (nombre y cerrar arriba, diferencia contra la
-más barata, precio grande e "Ir"); la cámara se mueve para que la elegida quede arriba de la tarjeta; atrás cierra la
+más barata, precio grande e "Ir"; el logo y la cámara se ajustan a su alto real); sin internet, el mapa dice que lo
+necesita y ofrece "Ver en lista"; la cámara se mueve para que la elegida quede arriba de la tarjeta; atrás cierra la
 tarjeta y luego vuelve a la lista. Sin datos: un solo estado vacío con "Reintentar".
 
 ### 4.7 Mis precios — `16_mis_precios.png`
-Resumen ("X de N fueron precios justos. En promedio, Y % más que el mayoreo (normal en el puesto)") y explicación de
-**"Enviar mis precios"**: abre el correo para mandar los precios a la app (ayudan a ajustar el semáforo); filas
-tocables con veredicto, fecha, lugar, mayoreo (y la ciudad si fue otra central), precio y borrar en la misma fila.
+Resumen ("X de N fueron precios justos. En promedio, Y % más que el mayoreo (dentro de / arriba de lo normal en el
+puesto)", según lo que pasó) y explicación de **"Enviar"** (arriba): abre el correo para mandar los precios a la app
+(ayudan a ajustar el semáforo); filas tocables con el precio bajo el nombre, veredicto, fecha, lugar, mayoreo (y la
+ciudad si fue otra central) y borrar a la derecha.
 
 ### 4.8 Modo oscuro y letra grande — `25_oscuro_lista.png`, `26_oscuro_detalle.png`, `27_oscuro_gasolina.png`, `28_texto_grande_lista.png` … `31_texto_grande_detalle_abajo.png` (letra del sistema al 130 %)
 
 ## 5. Decisiones de diseño que queremos validar
 
-* Barra inferior de 3 pestañas con el anuncio encima (no en el mapa de gasolina).
+* Barra inferior de 3 pestañas con el anuncio encima (no en el mapa de gasolina). El banner es de AdMob: su fondo
+  blanco en modo oscuro no lo controla la app.
 * Lista: el precio justo en el puesto como cifra principal y el mayoreo como dato secundario.
 * Buscador y filtros fijos arriba de la lista.
 * "Mis precios" y "Actualizar precios" en el menú de Precios (además de "Ver mis precios anotados" en el semáforo):
   "Actualizar precios" es la alternativa accesible a deslizar para actualizar.
 * En Gasolina los controles (combustible, radio) se desplazan con la lista para dejar más gasolineras a la vista.
+* Selección de una opción entre pocas (combustible, radio, modo, unidad, periodo, estado/central): siempre chips con
+  palomita que pasan de línea con letra grande (no botones segmentados que se recortan). Que "1 año" baje a una segunda
+  línea es intencional: preferimos eso a abreviar ("1A") o recortar.
 * Detalle: decisión de compra arriba y el análisis ("Más datos") plegado.
 * Semáforo con color **y** texto; escala divergente azul–rojo (pensada para daltonismo) con leyenda.
 * Snackbar con "Deshacer" para acciones destructivas y de guardado.

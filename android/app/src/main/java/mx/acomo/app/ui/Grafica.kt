@@ -79,20 +79,10 @@ fun TarjetaGrafica(producto: Producto, mercado: String) {
     Tarjeta {
         TituloTarjeta("Mayoreo: ¿cómo ha cambiado en $mercado?")
         // Chips con palomita (como en "¿Cuánto te cobran?"): con letra grande bajan de línea en vez de recortarse.
-        FlowRow(
-            Modifier.fillMaxWidth().padding(top = 8.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Periodo.entries.forEach { p ->
-                FilterChip(
-                    selected = p == periodo,
-                    onClick = { periodo = p },
-                    label = { Text(p.etiqueta) },
-                    leadingIcon = if (p == periodo) ({ Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                    modifier = Modifier.semantics { role = Role.RadioButton },
-                )
-            }
-        }
+        SelectorUnico(
+            Periodo.entries.map { it.etiqueta }, Periodo.entries.indexOf(periodo), { periodo = Periodo.entries[it] },
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
         if (serie.size >= 2) {
             val cambio = (serie.last().frec / serie.first().frec - 1) * 100
             val verbo = when {
@@ -111,8 +101,8 @@ fun TarjetaGrafica(producto: Producto, mercado: String) {
                 else -> ""
             }
             Text(
-                if (cambio.roundToInt() == 0) "En ${periodo.texto} terminó igual que empezó: ${pesos(fin)}/kg$vaiven."
-                else "En ${periodo.texto} $verbo: de ${pesos(inicio)} a ${pesos(fin)}/kg$vaiven.",
+                if (cambio.roundToInt() == 0) "En ${periodo.texto} terminó igual que empezó: ${pesos(fin)} el kilo$vaiven."
+                else "En ${periodo.texto} $verbo: de ${pesos(inicio)} a ${pesos(fin)} el kilo$vaiven.",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -159,13 +149,13 @@ fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier) {
         // Lectura de la semana tocada (o de la última), con flechas para recorrer semana por semana.
         val i = elegido ?: serie.lastIndex
         val s = serie[i]
-        val rango = if (s.min != null && s.max != null && s.min != s.max) " · rango ${pesos(s.min)}–${pesos(s.max)}" else ""
+        val rango = if (s.min != null && s.max != null && s.min != s.max) " (se vendió entre ${pesos(s.min)} y ${pesos(s.max)})" else ""
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { elegido = (i - 1).coerceAtLeast(0) }, enabled = i > 0) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Semana anterior")
             }
             Text(
-                "Semana del ${etiquetaSemana(s.semana)}: ${pesos(s.frec)}/kg$rango",
+                "Semana del ${etiquetaSemana(s.semana)}: ${pesos(s.frec)} el kilo$rango",
                 style = MaterialTheme.typography.labelLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
@@ -174,8 +164,14 @@ fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Semana siguiente")
             }
         }
-        Text(pesos(yMax), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
-        val resumen = "Gráfica de ${serie.size} semanas. Precio más bajo ${pesos(bajos.min())}, más alto ${pesos(altos.max())}. " +
+        // Las etiquetas de los ejes son visuales: TalkBack oye el resumen del Canvas (con precios y fechas).
+        Text(pesos(yMax), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics {})
+        // Con el año si el periodo cruza de un año a otro ("17 nov 2025" … "9 nov 2026").
+        val anio = { s: String -> lunesDeSemana(s).year }
+        val conAnio = anio(serie.first().semana) != anio(serie.last().semana)
+        fun etiqueta(s: String) = etiquetaCorta(s) + if (conAnio) " ${anio(s)}" else ""
+        val resumen = "Gráfica de ${serie.size} semanas, del ${etiqueta(serie.first().semana)} al ${etiqueta(serie.last().semana)}. " +
+            "Precio más bajo ${pesos(bajos.min())}, más alto ${pesos(altos.max())}. " +
             "Usa los botones de semana anterior y siguiente para recorrerla."
         Canvas(
             Modifier
@@ -226,12 +222,8 @@ fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier) {
             drawCircle(anillo, radius = 7.dp.toPx(), center = punto)
             drawCircle(linea, radius = 5.dp.toPx(), center = punto)
         }
-        Text(pesos(yMin), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 4.dp))
-        // Con el año si el periodo cruza de un año a otro ("17 nov 2025" … "9 nov 2026").
-        val anio = { s: String -> lunesDeSemana(s).year }
-        val conAnio = anio(serie.first().semana) != anio(serie.last().semana)
-        fun etiqueta(s: String) = etiquetaCorta(s) + if (conAnio) " ${anio(s)}" else ""
-        Row(Modifier.fillMaxWidth()) {
+        Text(pesos(yMin), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 4.dp).clearAndSetSemantics {})
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
             Text(etiqueta(serie.first().semana), style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.weight(1f))
             Text(etiqueta(serie.last().semana), style = MaterialTheme.typography.labelSmall)

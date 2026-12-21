@@ -61,6 +61,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -163,6 +166,14 @@ fun PantallaMandado(
                     }
                     contexto.startActivity(Intent.createChooser(envio, "Compartir mandado"))
                 }, onGuardar = { guardando = true }) }
+                item {
+                    Text(
+                        "Toca un producto para revisar su precio en el puesto.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
+                    )
+                }
                 items(p.lineas, key = { it.articulo.productoId }) { l ->
                     FilaMandado(l, cambiar, onAbrirProducto)
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
@@ -262,9 +273,12 @@ private fun TarjetaTotal(p: mx.acomo.app.data.Presupuesto, n: Int, mercado: Stri
         modifier = Modifier.fillMaxWidth().padding(16.dp),
     ) {
         Column(Modifier.padding(20.dp)) {
-            Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-                Text("Vas a gastar aprox.", style = MaterialTheme.typography.labelLarge)
-                Text(pesosRedondo(p.totalEstimado), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black)
+            // La suma de lo que se ve en cada fila (ya redondeado): así el total siempre cuadra con la lista.
+            val total = p.totalEstimado
+            // Sin liveRegion: al tocar + o − ya se anuncia la nueva cantidad (dos anuncios se interrumpían).
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Text("Vas a gastar hasta", style = MaterialTheme.typography.labelLarge)
+                Text(pesosRedondo(total), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black)
                 Text("en mercado o tianguis · $n producto${if (n == 1) "" else "s"}", style = MaterialTheme.typography.bodyMedium)
             }
             Text(
@@ -320,10 +334,15 @@ private fun FilasListas(listas: List<ListaGuardada>, onCargar: (ListaGuardada) -
 @Composable
 private fun FilaMandado(l: LineaMandado, onCambiar: (ArticuloMandado) -> Unit, onAbrir: (String) -> Unit) {
     val id = l.articulo.productoId
+    // Con letra grande la cantidad va abajo, a todo el ancho: a la derecha dejaba sin lugar al nombre.
+    val grande = LocalDensity.current.fontScale >= 1.3f
+    Column(Modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+    // Solo el producto abre el detalle; la cantidad queda aparte (TalkBack la anuncia sola al cambiarla).
     Row(
-        Modifier.fillMaxWidth()
+        Modifier.weight(1f)
             .clickable(enabled = l.producto != null, onClickLabel = "Ver precio") { onAbrir(id) }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (l.producto != null) InsigniaProducto(l.producto, tamano = 40.dp) else Text("❔", Modifier.width(40.dp).clearAndSetSemantics {})
@@ -331,17 +350,19 @@ private fun FilaMandado(l: LineaMandado, onCambiar: (ArticuloMandado) -> Unit, o
         Column(Modifier.weight(1f)) {
             Text(l.producto?.nombreVisible ?: l.articulo.nombre, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                l.subtotalEstimado?.let { "≈ ${pesosRedondo(it)}" } ?: "Sin precio aquí",
-                // clearAndSet: antes TalkBack leía "alrededor de $106, ≈ $106".
+                l.subtotalEstimado?.let { "hasta ${pesosRedondo(it)}" } ?: "Sin precio aquí",
                 modifier = Modifier.clearAndSetSemantics {
-                    contentDescription = l.subtotalEstimado?.let { "alrededor de ${pesosRedondo(it)}" } ?: "Sin precio aquí"
+                    contentDescription = l.subtotalEstimado?.let { "hasta ${pesosRedondo(it)}" } ?: "Sin precio aquí"
                 },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (l.subtotalEstimado == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
         }
-        SelectorCantidad(l.articulo, onCambiar)
+    }
+    if (!grande) Box(Modifier.padding(end = 12.dp)) { SelectorCantidad(l.articulo, onCambiar) }
+    }
+    if (grande) Box(Modifier.padding(start = 68.dp, bottom = 8.dp)) { SelectorCantidad(l.articulo, onCambiar) }
     }
 }
 
@@ -355,7 +376,7 @@ fun SelectorCantidad(a: ArticuloMandado, onCambiar: (ArticuloMandado) -> Unit) {
     val piezas = a.piezas
     val nombre = a.nombre.lowercase()
     val cantidadTexto = if (piezas != null) "$piezas pza${if (piezas == 1) "" else "s"}" else cantidad(a.kg)
-    val cantidadHablada = if (piezas != null) "$piezas ${if (piezas == 1) "pieza" else "piezas"}" else cantidad(a.kg)
+    val cantidadHablada = if (piezas != null) "$piezas ${if (piezas == 1) "pieza" else "piezas"}" else hablado(cantidad(a.kg))
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val minimo = if (piezas != null) piezas <= 1 else a.kg <= 0.25
@@ -393,10 +414,10 @@ fun SelectorCantidad(a: ArticuloMandado, onCambiar: (ArticuloMandado) -> Unit) {
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(
-                    if (piezas != null) "≈ ${cantidad(a.kg)} · usar kilos" else "Usar piezas",
+                    if (piezas != null) "unos ${cantidad(a.kg)} · usar kilos" else "Usar piezas",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.clearAndSetSemantics {
-                        contentDescription = if (piezas != null) "Unos ${cantidad(a.kg)}. Cambiar a kilos" else "Cambiar a piezas"
+                        contentDescription = if (piezas != null) "Unos ${hablado(cantidad(a.kg))}. Cambiar a kilos" else "Cambiar a piezas"
                     },
                 )
             }

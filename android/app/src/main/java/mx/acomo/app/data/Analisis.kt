@@ -35,7 +35,7 @@ val Producto.nombreVisible: String
 
 /** Primera palabra del nombre -> emoji. Se buscan en orden; gana la primera que coincide. */
 private val EMOJIS = listOf(
-    "tomate" to "🍅", "aguacate" to "🥑", "cebolla" to "🧅", "papa" to "🥔",
+    "tomate verde" to "🟢", "tomate" to "🍅", "calabaza" to "🎃", "cana " to "🎋", "aguacate" to "🥑", "cebolla" to "🧅", "papa" to "🥔",
     "limon" to "🍋", "lima" to "🍋", "platano" to "🍌", "manzana" to "🍎", "naranja" to "🍊",
     "mandarina" to "🍊", "toronja" to "🍊", "mango" to "🥭", "pina" to "🍍", "uva" to "🍇",
     "fresa" to "🍓", "sandia" to "🍉", "melon" to "🍈", "pera" to "🍐", "durazno" to "🍑",
