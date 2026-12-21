@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -99,6 +100,7 @@ fun PantallaLista(
     onAbrirMisPrecios: () -> Unit,
     onAbrirAjustes: () -> Unit,
     onAgregarMandado: (Producto) -> Unit,
+    onQuitarMandado: (Producto) -> Unit,
 ) {
     var busqueda by rememberSaveable { mutableStateOf("") }
     var filtro by rememberSaveable { mutableStateOf(Filtro.TODOS) }
@@ -164,12 +166,14 @@ fun PantallaLista(
         val baratos = remember(conResumen) {
             conResumen.filter { it.second.vsPromedio <= UMBRAL_BARATO }.sortedBy { it.second.vsPromedio }.take(8)
         }
+        // Tocar el carrito agrega; tocar la palomita lo quita. Las dos con "Deshacer" por si fue sin querer.
         val agregar = { p: Producto ->
             if (p.id in enMandado) {
-                avisos.mostrar("${p.nombreVisible} ya está en tu mandado.", null, null)
+                onQuitarMandado(p)
+                avisos.mostrar("Quitaste ${p.nombreVisible.lowercase()} del mandado.", "Deshacer") { onAgregarMandado(p) }
             } else {
                 onAgregarMandado(p)
-                avisos.mostrar("Agregaste ${p.nombreVisible.lowercase()} al mandado.", null, null)
+                avisos.mostrar("Agregaste ${p.nombreVisible.lowercase()} al mandado.", "Deshacer") { onQuitarMandado(p) }
             }
         }
         val fila: @Composable (Pair<Producto, Resumen>) -> Unit = { (p, r) ->
@@ -247,6 +251,14 @@ fun PantallaLista(
                         },
                         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
+                    // Las filas muestran mayoreo; se dice aquí para que no se confunda con el precio del puesto.
+                    Text(
+                        "Precio de mayoreo por kilo y cambio contra la semana pasada. Toca un producto para ver " +
+                            "cuánto es justo pagar en el mercado o tianguis.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                    )
                 }
                 items(filtrados, key = { it.first.id }) { fila(it) }
 
@@ -287,7 +299,7 @@ private fun TarjetaBarato(p: Producto, r: Resumen, onClick: () -> Unit) {
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         ),
         modifier = Modifier.widthIn(min = 160.dp, max = 200.dp)
-            .semantics(mergeDescendants = true) { contentDescription = descripcionPrecio(p, r.actual.frec, r.vsPromedio) },
+            .clearAndSetSemantics { contentDescription = descripcionPrecio(p, r.actual.frec, r.vsPromedio) },
     ) {
         Column(Modifier.padding(14.dp)) {
             InsigniaProducto(p, tamano = 48.dp, fondo = fondoInsignia())
@@ -301,7 +313,7 @@ private fun TarjetaBarato(p: Producto, r: Resumen, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text("${pesos(r.actual.frec)}/kg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-            Text("${porcentaje(r.vsPromedio)} vs. su promedio", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text("${porcentaje(r.vsPromedio)} contra su promedio", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -319,7 +331,7 @@ private fun FilaProducto(
         headlineContent = { Text(p.nombreVisible, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             val calidad = if (p.calidad.isBlank() || p.calidad == "Primera") "" else " · ${p.calidad}"
-            Text("${categoriaVisible(p.categoria)}$calidad")
+            Text("${categoriaVisible(p)}$calidad")
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -329,7 +341,7 @@ private fun FilaProducto(
                 }
                 IconButton(onClick = onAgregar) {
                     if (enMandado) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = "${p.nombreVisible} ya está en tu mandado", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Filled.CheckCircle, contentDescription = "Quitar ${p.nombreVisible} del mandado", tint = MaterialTheme.colorScheme.primary)
                     } else {
                         Icon(Icons.Filled.AddShoppingCart, contentDescription = "Agregar ${p.nombreVisible} al mandado")
                     }

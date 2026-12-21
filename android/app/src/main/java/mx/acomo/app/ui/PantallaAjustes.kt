@@ -63,6 +63,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -147,15 +152,25 @@ fun PantallaAjustes(
                             val elegido = e == efectivo
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                                    .selectable(selected = elegido, role = Role.RadioButton) {
+                                    // Los de Plus no se pueden elegir: son botones (abren la oferta), no opciones de radio.
+                                    .then(
                                         if (bloqueado) {
-                                            avisosUi.mostrar("\"${e.nombre}\" es parte de ¿A cómo? Plus.", "Obtener Plus", obtenerPlus)
+                                            Modifier.clickable(role = Role.Button, onClickLabel = "ver Plus") {
+                                                avisosUi.mostrar("\"${e.nombre}\" es parte de ¿A cómo? Plus.", "Obtener Plus", obtenerPlus)
+                                            }
                                         } else {
-                                            onEstilo(e)
-                                        }
-                                    }
-                                    .semantics {
+                                            Modifier.selectable(selected = elegido, role = Role.RadioButton) { onEstilo(e) }
+                                        },
+                                    )
+                                    .clearAndSetSemantics {
                                         contentDescription = e.nombre + if (bloqueado) ", requiere Plus" else ""
+                                        if (!bloqueado) selected = elegido
+                                        role = if (bloqueado) Role.Button else Role.RadioButton
+                                        onClick(label = if (bloqueado) "ver Plus" else null) {
+                                            if (bloqueado) avisosUi.mostrar("\"${e.nombre}\" es parte de ¿A cómo? Plus.", "Obtener Plus", obtenerPlus)
+                                            else onEstilo(e)
+                                            true
+                                        }
                                     }
                                     .padding(16.dp, 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -176,6 +191,7 @@ fun PantallaAjustes(
                                     fontWeight = if (elegido) FontWeight.Bold else FontWeight.Normal,
                                 )
                                 if (bloqueado) {
+                                    Spacer(Modifier.width(12.dp))
                                     Icon(
                                         Icons.Filled.Lock,
                                         contentDescription = null,
@@ -240,7 +256,8 @@ private fun TarjetaPlus(plus: Boolean, precio: String?, pendiente: Boolean, onOb
             if (plus) {
                 Text("Tienes Plus. ¡Gracias por apoyar la app!")
             } else {
-                Text("• Sin anuncios\n• 4 temas de color extra\n• Colores de tu fondo de pantalla (Android 12+)")
+                val extra = if (EstiloColor.dinamicoDisponible) "\n• Colores de tu fondo de pantalla" else ""
+                Text("• Sin anuncios\n• 4 temas de color extra$extra")
                 Text(
                     "Pago único. Se queda en tu cuenta de Google Play aunque cambies de teléfono.",
                     style = MaterialTheme.typography.bodySmall,
@@ -339,9 +356,8 @@ private fun SeccionAvisos(
             if ((avisos || avisosTemporada) && !permiso) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                     Text(
-                        "Las notificaciones están desactivadas en el teléfono; no te llegarán los avisos.",
+                        "Para recibir los avisos, permite las notificaciones de ¿A cómo? en tu teléfono.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -371,10 +387,9 @@ private fun SeccionAvisos(
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(nombre, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        TextButton(
-                            onClick = { onQuitar(id, nombre) },
-                            modifier = Modifier.semantics { contentDescription = "Dejar de seguir $nombre" },
-                        ) { Text("Quitar") }
+                        TextButton(onClick = { onQuitar(id, nombre) }) {
+                            Text("Quitar", Modifier.clearAndSetSemantics { contentDescription = "Dejar de seguir $nombre" })
+                        }
                     }
                 }
             }

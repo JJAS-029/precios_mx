@@ -17,6 +17,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -75,7 +80,7 @@ import kotlin.math.roundToInt
  * se distingue con cualquier tipo de daltonismo, a diferencia de verde contra rojo.
  */
 internal object ColoresMapa {
-    private val claro = listOf(0xFF2166AC, 0xFF92C5DE, 0xFFE4E2DC, 0xFFF4A582, 0xFFB2182B)
+    private val claro = listOf(0xFF2166AC, 0xFF92C5DE, 0xFFC9C6BC, 0xFFF4A582, 0xFFB2182B)
     private val oscuro = listOf(0xFF4393C3, 0xFF92C5DE, 0xFF57564F, 0xFFF4A582, 0xFFD6604D)
 
     fun de(nivel: NivelPrecio, oscuro: Boolean): Color =
@@ -128,14 +133,19 @@ fun TarjetaMapa(indice: Indice, productoId: String, mercado: Mercado) {
             DetalleEstado(pais, estadoElegido, estadoElegido in conCentral)
         }
         Leyenda(oscuro, sinDatos = !porCentral)
-        TextButton(onClick = { verLista = !verLista }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
+        TextButton(
+            onClick = { verLista = !verLista },
+            modifier = Modifier.semantics { stateDescription = if (verLista) "Abierta" else "Cerrada" },
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
             Text(if (verLista) "Ocultar lista" else if (porCentral) "Ver todas las centrales" else "Ver todos los estados")
             Spacer(Modifier.width(4.dp))
             Icon(if (verLista) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null)
         }
         if (verLista) {
-            if (porCentral) ListaCentrales(pais, mercado.id, centralElegida) { centralElegida = it }
-            else ListaEstados(pais, mercado.estado, estadoElegido) { estadoElegido = it }
+            Column(Modifier.selectableGroup()) {
+                if (porCentral) ListaCentrales(pais, mercado.id, centralElegida) { centralElegida = it }
+                else ListaEstados(pais, mercado.estado, estadoElegido) { estadoElegido = it }
+            }
         }
     }
 }
@@ -165,6 +175,7 @@ private fun MapaMexico(
     val trazos = rememberTrazos(mapa)
     val separador = MaterialTheme.colorScheme.outline
     val sinDatos = MaterialTheme.colorScheme.onSurfaceVariant
+    val vacio = MaterialTheme.colorScheme.surfaceContainerLowest
     val resalte = MaterialTheme.colorScheme.onSurface
     val descripcion = "Mapa de México por estado. " + (elegido?.let { e ->
         pais.estados[e]?.let { "$e: ${pesos(it.precio)} el kilo, ${comparacion(pais.diferencia(it))}." } ?: "$e: sin datos."
@@ -189,7 +200,8 @@ private fun MapaMexico(
                     drawPath(trazo, ColoresMapa.de(pais.nivel(dato), oscuro), style = Fill)
                     drawPath(trazo, separador, style = Stroke(linea))
                 } else {
-                    // Sin central de abasto: solo el contorno, para no confundirlo con "como en el país".
+                    // Sin datos: blanco con contorno, para no confundirlo con el gris de "como en el país".
+                    drawPath(trazo, vacio, style = Fill)
                     drawPath(trazo, sinDatos, style = Stroke(linea))
                 }
             }
@@ -263,7 +275,7 @@ private fun MapaCentrales(
 @Composable
 private fun DetalleCentral(pais: PreciosPais, id: String?) {
     val dato = pais.mercados.find { it.first.id == id }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
         if (dato == null) {
             Text(
                 "Tu central no ha reportado este producto en las últimas semanas. Toca otra en el mapa.",
@@ -312,7 +324,7 @@ private fun ListaCentrales(pais: PreciosPais, propia: String, elegida: String?, 
 @Composable
 private fun DetalleEstado(pais: PreciosPais, estado: String?, tieneCentral: Boolean) {
     val dato = estado?.let { pais.estados[it] }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
         if (estado == null) return@Column
         Text(estado, fontWeight = FontWeight.Bold)
         if (dato == null) {
@@ -346,7 +358,7 @@ private fun Leyenda(oscuro: Boolean, sinDatos: Boolean) {
     FlowRow(
         Modifier.fillMaxWidth().padding(top = 12.dp).clearAndSetSemantics {
             contentDescription = "Leyenda: azul, más barato que lo típico; gris, como lo típico; rojo, más caro." +
-                if (sinDatos) " Solo contorno: sin datos." else ""
+                if (sinDatos) " Blanco con contorno: sin datos." else ""
         },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -365,7 +377,11 @@ private fun Leyenda(oscuro: Boolean, sinDatos: Boolean) {
         }
         if (sinDatos) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(width = 22.dp, height = 12.dp).border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(3.dp)))
+                Box(
+                    Modifier.size(width = 22.dp, height = 12.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(3.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(3.dp)),
+                )
                 Text(" Sin datos", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

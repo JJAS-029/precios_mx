@@ -45,7 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -54,6 +54,9 @@ import mx.acomo.app.data.alternativas
 import mx.acomo.app.data.fechaDatos
 import mx.acomo.app.data.indice
 import mx.acomo.app.ui.Avisos
+import mx.acomo.app.ui.BotonVolver
+import mx.acomo.app.ui.EstadoVacio
+import androidx.compose.ui.unit.dp
 import mx.acomo.app.ui.BannerAnuncio
 import mx.acomo.app.ui.LocalAvisos
 import mx.acomo.app.ui.PantallaAjustes
@@ -100,6 +103,32 @@ private enum class Pestana(val nombre: String, val icono: ImageVector, val icono
     GASOLINA("Gasolina", Icons.Outlined.LocalGasStation, Icons.Filled.LocalGasStation),
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun DetalleNoDisponible(cargando: Boolean, onVolver: () -> Unit, onCambiarMercado: () -> Unit) {
+    Scaffold(topBar = { androidx.compose.material3.TopAppBar(title = { Text("Producto") }, navigationIcon = { BotonVolver(onVolver) }) }) { p ->
+        if (cargando) {
+            Column(
+                Modifier.padding(p).fillMaxSize().padding(32.dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            ) {
+                androidx.compose.material3.CircularProgressIndicator()
+                Text("Cargando precios…", modifier = Modifier.padding(top = 16.dp))
+            }
+        } else {
+            EstadoVacio(
+                icono = Icons.Outlined.Storefront,
+                titulo = "Sin precio en tu central",
+                texto = "Este producto no se ha reportado en la central que elegiste. Puedes volver o cambiar de central.",
+                modifier = Modifier.padding(p),
+                accion = "Cambiar de central",
+                onAccion = onCambiarMercado,
+            )
+        }
+    }
+}
+
 /** Pantallas que se abren encima de las pestañas: "detalle/<id>", "ajustes", "misprecios", "mercados". */
 private const val DETALLE = "detalle/"
 
@@ -129,7 +158,11 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
     }
     LaunchedEffect(Unit) { productoInicial?.let { pila.add(DETALLE + it) } }
 
-    fun abrir(ruta: String) = pila.add(ruta)
+    // Si la pantalla ya está en la pila, se regresa a ella en vez de repetirla (detalle → mis precios → detalle…).
+    fun abrir(ruta: String) {
+        val i = pila.indexOf(ruta)
+        if (i >= 0) { while (pila.size > i + 1) pila.removeAt(pila.lastIndex) } else pila.add(ruta)
+    }
     fun irA(p: Pestana) { pila.clear(); pestana = p }
     val arriba = pila.lastOrNull()
 
@@ -170,16 +203,16 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                                     icon = {
                                         val n = estado.mandado.size
                                         if (p == Pestana.MANDADO && n > 0) {
-                                            BadgedBox(badge = { Badge { Text("$n") } }) {
-                                                Icon(if (elegida) p.iconoElegido else p.icono, contentDescription = null)
+                                            BadgedBox(badge = { Badge { Text("$n", Modifier.clearAndSetSemantics {}) } }) {
+                                                Icon(
+                                                    if (elegida) p.iconoElegido else p.icono,
+                                                    contentDescription = if (n == 1) "1 producto en el mandado" else "$n productos en el mandado",
+                                                )
                                             }
                                         } else {
                                             Icon(if (elegida) p.iconoElegido else p.icono, contentDescription = null)
                                         }
                                     },
-                                    modifier = if (p == Pestana.MANDADO && estado.mandado.isNotEmpty()) {
-                                        Modifier.semantics { contentDescription = "Mandado, ${estado.mandado.size} productos" }
-                                    } else Modifier,
                                 )
                             }
                         }
@@ -219,10 +252,11 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                                 onVolver = { pila.removeAt(pila.lastIndex) },
                             )
                         } else {
-                            // Los datos aún cargan (p. ej. al abrir desde una notificación).
-                            PantallaLista(
-                                estado = estado, onCambiarMercado = {}, onActualizar = vm::actualizar,
-                                onAbrirProducto = {}, onAbrirMisPrecios = {}, onAbrirAjustes = {}, onAgregarMandado = {},
+                            // Los datos aún cargan (p. ej. al abrir desde una notificación) o el producto no está en esta central.
+                            DetalleNoDisponible(
+                                cargando = estado.cargando,
+                                onVolver = { pila.removeAt(pila.lastIndex) },
+                                onCambiarMercado = { abrir("mercados") },
                             )
                         }
                     }
@@ -268,6 +302,7 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                                 onAbrirMisPrecios = { abrir("misprecios") },
                                 onAbrirAjustes = { abrir("ajustes") },
                                 onAgregarMandado = { p -> vm.ponerEnMandado(p, articuloNuevo(p)) },
+                                onQuitarMandado = { p -> vm.ponerEnMandado(p, null) },
                             )
                             Pestana.MANDADO -> PantallaMandado(
                                 articulos = estado.mandado,

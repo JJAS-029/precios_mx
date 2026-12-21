@@ -28,6 +28,13 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -189,15 +196,19 @@ fun PantallaDetalle(
             ) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .clickable(onClickLabel = if (masDatos) "Ocultar" else "Mostrar") { masDatos = !masDatos }
+                        .clickable(role = Role.Button, onClickLabel = if (masDatos) "Ocultar" else "Mostrar") { masDatos = !masDatos }
                         .padding(horizontal = 20.dp, vertical = 12.dp)
                         .semantics(mergeDescendants = true) { stateDescription = if (masDatos) "Abierto" else "Cerrado" },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        TituloTarjeta("Más datos")
+                        Text("Más datos", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            "Cómo ha cambiado, temporada y precios en el país",
+                            listOfNotNull(
+                                "cómo ha cambiado",
+                                if (temporada != null) "temporada" else null,
+                                if (producto.regionReferencia == null) "precios en el país" else null,
+                            ).joinToString(", ").replaceFirstChar { it.uppercase() },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -237,6 +248,7 @@ fun PantallaDetalle(
 }
 
 /** Precio de mayoreo de la semana y, siempre visible, el precio justo esperado en mercado o tianguis. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TarjetaPrecio(
     producto: Producto,
@@ -256,7 +268,7 @@ private fun TarjetaPrecio(
             InsigniaProducto(producto, tamano = 56.dp, fondo = fondoInsignia())
             Spacer(Modifier.width(12.dp))
             Column {
-                Text(categoriaVisible(producto.categoria), style = MaterialTheme.typography.labelLarge)
+                Text(categoriaVisible(producto), style = MaterialTheme.typography.labelLarge)
                 val fecha = fechaCorta(fechaDatos)
                 if (fecha.isNotBlank()) Text("Dato más reciente: $fecha", style = MaterialTheme.typography.labelMedium)
                 producto.regionReferencia?.let {
@@ -270,23 +282,35 @@ private fun TarjetaPrecio(
             Text("En mercado o tianguis, un precio justo es", style = MaterialTheme.typography.labelLarge)
             Text("hasta ${pesosRedondo(referencia)}/kg", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
         }
-        TextButton(onClick = { explicar = true }, contentPadding = ButtonDefaults.TextButtonContentPadding) {
-            Text("¿Cómo se calcula?")
+        TextButton(
+            onClick = { explicar = true },
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
+        ) {
+            Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("¿Cómo se calcula?", textDecoration = TextDecoration.Underline)
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.25f))
         Text("Mayoreo en la central, semana del ${etiquetaSemana(semana)}", style = MaterialTheme.typography.labelLarge)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(pesos(mayoreo), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(" /kg")
-            Spacer(Modifier.weight(1f))
+        // FlowRow: con letra grande o precios de 3 cifras, la píldora baja a otra línea en vez de encimarse.
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(pesos(mayoreo), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text(" /kg", modifier = Modifier.padding(bottom = 4.dp))
+            }
             // Píldora con fondo propio: el verde/rojo conserva su contraste en cualquier tema.
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
-                Cambio(cambioSemanal, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contra = "vs. semana pasada", mostrarContra = true)
+                Cambio(cambioSemanal, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contra = "contra la semana pasada", mostrarContra = true)
             }
         }
         if (min != null && max != null) Text("Rango de la semana: ${pesos(min)} – ${pesos(max)}")
         Text(
-            "Promedio de 8 semanas: ${pesos(promedio8)} (hoy ${porcentaje(vsPromedio)} vs. ese promedio)",
+            "Promedio de 8 semanas: ${pesos(promedio8)} (hoy ${porcentaje(vsPromedio)} contra ese promedio)",
             style = MaterialTheme.typography.bodyMedium,
         )
     }
@@ -312,7 +336,7 @@ private fun TarjetaPrecio(
 private fun limpiarPrecio(nuevo: String): String {
     val t = nuevo.replace(',', '.').filter { it.isDigit() || it == '.' }
     val partes = t.split('.')
-    val entero = partes[0].take(6)
+    val entero = partes[0].take(4) // hasta $9999.99: evita guardar "1850" por "18.50"
     return if (partes.size > 1) entero + "." + partes.drop(1).joinToString("").take(2) else entero
 }
 
@@ -361,7 +385,7 @@ private fun TarjetaSemaforo(
                 if (texto.isNotEmpty()) IconButton(onClick = { texto = "" }) { Icon(Icons.Filled.Close, contentDescription = "Borrar precio") }
             },
             supportingText = when {
-                sospechoso -> ({ Text("¿Seguro? El precio parece muy alto o muy bajo; revisa el número.") })
+                sospechoso -> ({ Text("¿Seguro? El precio parece muy alto o muy bajo; revisa el número (así no se puede guardar).") })
                 porPieza && precioKg != null -> ({ Text("Equivale a ${pesos(precioKg)}/kg (pieza de ≈ ${((peso ?: 0.0) * 1000).roundToInt()} g)") })
                 else -> null
             },
@@ -394,7 +418,7 @@ private fun TarjetaSemaforo(
                 }
             }
             Text(
-                "Precio justo al menudeo: hasta ${pesos(ev.referencia)}/kg (mayoreo ${pesos(mayoreo)} más el margen típico de venta).",
+                "Precio justo en el puesto: hasta ${pesosRedondo(ev.referencia)}/kg (mayoreo ${pesos(mayoreo)} más lo que suele cobrar quien vende al menudeo).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
@@ -415,12 +439,16 @@ private fun TarjetaSemaforo(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                 ) {
-                    Text("✓ Guardado en Mis precios", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onVerMisPrecios) { Text("Ver") }
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Guardado en Mis precios", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onVerMisPrecios) { Text("Ver mis precios") }
                 }
             } else {
                 OutlinedButton(
                     shapes = ButtonDefaults.shapes(),
+                    // Con un número que parece mal escrito no se guarda: ensuciaría el historial y el promedio.
+                    enabled = !sospechoso,
                     onClick = {
                         onGuardar(precioKg, lugar)
                         guardado = claveActual
@@ -453,10 +481,17 @@ private fun TarjetaCompra(
     val contexto = androidx.compose.ui.platform.LocalContext.current
     var permiso by remember { mutableStateOf(AvisosPrecios.permisoConcedido(contexto)) }
     var mostrarNegado by remember { mutableStateOf(!permiso) }
+    var yaPedido by remember { mutableStateOf(false) }
     val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         permiso = it
         mostrarNegado = !it
+        yaPedido = true
     }
+    // Al volver de los ajustes del sistema se revisa otra vez el permiso.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        permiso = AvisosPrecios.permisoConcedido(contexto)
+    }
+    val avisos = LocalAvisos.current
     Tarjeta {
         if (articulo == null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -479,9 +514,14 @@ private fun TarjetaCompra(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     TituloTarjeta("En tu mandado")
-                    TextButton(onClick = onAbrirMandado, contentPadding = ButtonDefaults.TextButtonContentPadding) { Text("Ver mandado") }
+                    TextButton(onClick = onAbrirMandado, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) { Text("Ver mandado") }
                 }
-                SelectorCantidad(articulo) { nuevo -> onPoner(nuevo) }
+                SelectorCantidad(articulo) { nuevo ->
+                    onPoner(nuevo)
+                    if (nuevo.kg <= 0.0) {
+                        avisos.mostrar("Quitaste ${producto.nombreVisible.lowercase()} del mandado.", "Deshacer") { onPoner(articulo) }
+                    }
+                }
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -491,7 +531,7 @@ private fun TarjetaCompra(
             activo = seguido,
             onCambiar = { activo ->
                 onSeguir(activo)
-                if (activo && !permiso && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (activo && !permiso && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !yaPedido) {
                     mostrarNegado = false
                     pedir.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
@@ -499,11 +539,26 @@ private fun TarjetaCompra(
         )
         if (seguido && !permiso && mostrarNegado) {
             Text(
-                "Las notificaciones están desactivadas. Actívalas en los ajustes del teléfono para recibir el aviso.",
-                style = MaterialTheme.typography.bodySmall,
+                "Las notificaciones están desactivadas en el teléfono; no te llegará el aviso.",
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
+            FilledTonalButton(
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !yaPedido) {
+                        pedir.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        contexto.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, contexto.packageName)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.padding(top = 8.dp),
+            ) { Text("Activar notificaciones") }
         }
     }
 }

@@ -109,7 +109,7 @@ fun SeccionFuentes() {
         HorizontalDivider()
         FilaEnlace("Gasolina y diésel: Comisión Nacional de Energía (antes CRE)", "gob.mx/cne", Fuentes.CNE)
         HorizontalDivider()
-        FilaEnlace("Datos abiertos de precios de gasolina (CNE)", "publicacionexterna.azurewebsites.net", Fuentes.CNE_PRECIOS)
+        FilaEnlace("Datos abiertos de precios de gasolina (CNE)", "Publicación oficial de precios de la CNE", Fuentes.CNE_PRECIOS)
         Text(
             Fuentes.RENUNCIA + " Los precios de menudeo, el semáforo y la temporada son estimados de la app.",
             style = MaterialTheme.typography.bodyMedium,

@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -83,11 +84,22 @@ fun TarjetaGrafica(producto: Producto, mercado: String) {
                 cambio > 0 -> "subió ${porcentaje(cambio).removePrefix("+")}"
                 else -> "bajó ${porcentaje(cambio).removePrefix("-")}"
             }
+            val inicio = serie.first().frec
+            val fin = serie.last().frec
+            val alto = serie.maxOf { it.frec }
+            val bajo = serie.minOf { it.frec }
+            // Si empieza y termina igual pero en medio se movió mucho, se dice (si no, "de $7 a $7" suena roto).
+            val vaiven = when {
+                alto > maxOf(inicio, fin) * 1.2 -> ", aunque llegó a ${pesos(alto)}"
+                bajo < minOf(inicio, fin) * 0.8 -> ", aunque bajó hasta ${pesos(bajo)}"
+                else -> ""
+            }
             Text(
-                "En ${periodo.texto} $verbo: de ${pesos(serie.first().frec)} a ${pesos(serie.last().frec)}/kg.",
+                if (cambio.roundToInt() == 0) "En ${periodo.texto} terminó igual que empezó: ${pesos(fin)}/kg$vaiven."
+                else "En ${periodo.texto} $verbo: de ${pesos(inicio)} a ${pesos(fin)}/kg$vaiven.",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
             if (periodo == Periodo.ANIO) {
                 Text(
@@ -122,7 +134,7 @@ fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier) {
     var elegido by remember(serie) { mutableStateOf<Int?>(null) }
 
     val linea = MaterialTheme.colorScheme.primary
-    val banda = linea.copy(alpha = 0.15f)
+    val banda = linea.copy(alpha = 0.22f)
     val ejes = MaterialTheme.colorScheme.outlineVariant
     val guia = MaterialTheme.colorScheme.onSurfaceVariant
     val anillo = MaterialTheme.colorScheme.surfaceContainer
@@ -181,6 +193,10 @@ fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier) {
                 close()
             }
             drawPath(rangoPath, banda)
+            // Bordes de la franja con contraste suficiente (la franja sola es muy tenue al sol).
+            val borde = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+            drawPath(Path().apply { moveTo(x(0), y(altos[0])); for (k in 1 until serie.size) lineTo(x(k), y(altos[k])) }, guia, style = borde)
+            drawPath(Path().apply { moveTo(x(0), y(bajos[0])); for (k in 1 until serie.size) lineTo(x(k), y(bajos[k])) }, guia, style = borde)
 
             val frec = Path().apply {
                 moveTo(x(0), y(serie[0].frec))
@@ -194,7 +210,7 @@ fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier) {
             drawCircle(anillo, radius = 7.dp.toPx(), center = punto)
             drawCircle(linea, radius = 5.dp.toPx(), center = punto)
         }
-        Text(pesos(yMin), style = MaterialTheme.typography.labelMedium)
+        Text(pesos(yMin), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 4.dp))
         // Con el año si el periodo cruza de un año a otro ("17 nov 2025" … "9 nov 2026").
         val anio = { s: String -> lunesDeSemana(s).year }
         val conAnio = anio(serie.first().semana) != anio(serie.last().semana)

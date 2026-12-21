@@ -20,6 +20,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
@@ -111,8 +119,10 @@ private fun BarrasMeses(indice: List<Double?>, mes: Int, modifier: Modifier) {
     val borde = MaterialTheme.colorScheme.outline
     val resalte = MaterialTheme.colorScheme.onSurface
     var tocado by remember(indice) { mutableStateOf(mes) }
-    val descripcion = "Precio por mes comparado con el resto del año. " +
-        indice.indices.joinToString(". ") { textoMes(it, indice[it]) }
+    val baratos = mesesBaratos(indice)
+    val descripcion = "Barras del precio de cada mes comparado con el resto del año. " +
+        (if (baratos.isEmpty()) "Cambia poco durante el año." else "Más barato en ${rangoMeses(baratos)}.") +
+        " Usa los botones de mes anterior y siguiente para recorrerlas."
     Column(modifier) {
         Canvas(
             Modifier.fillMaxWidth().height(96.dp)
@@ -160,12 +170,22 @@ private fun BarrasMeses(indice: List<Double?>, mes: Int, modifier: Modifier) {
                 )
             }
         }
-        Text(
-            textoMes(tocado, indice[tocado]).replaceFirstChar { it.uppercase() } + if (tocado == mes) " (este mes)" else "",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics {},
-        )
+        // Botones de 48 dp para recorrer mes a mes (las barras miden ~24 dp y TalkBack no las puede enfocar una por una).
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            IconButton(onClick = { tocado = (tocado + 11) % 12 }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Mes anterior")
+            }
+            Text(
+                textoMes(tocado, indice[tocado]).replaceFirstChar { it.uppercase() } + if (tocado == mes) " (este mes)" else "",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            IconButton(onClick = { tocado = (tocado + 1) % 12 }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Mes siguiente")
+            }
+        }
     }
 }
 
@@ -184,16 +204,17 @@ fun SeccionTemporada(productos: List<Pair<Producto, Double>>, onAbrir: (String) 
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ),
-                modifier = Modifier.widthIn(min = 150.dp, max = 190.dp).semantics(mergeDescendants = true) {},
+                modifier = Modifier.widthIn(min = 160.dp, max = 200.dp).semantics(mergeDescendants = true) {},
             ) {
                 Column(Modifier.padding(14.dp)) {
-                    InsigniaProducto(p, tamano = 48.dp, fondo = MaterialTheme.colorScheme.surfaceContainerLowest)
+                    InsigniaProducto(p, tamano = 48.dp, fondo = fondoInsignia())
                     Spacer(Modifier.height(10.dp))
                     Text(
                         p.nombreVisible,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
+                        minLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     p.resumen()?.let {

@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -114,6 +115,10 @@ fun PantallaGasolina(
     }
     var verMapa by rememberSaveable { mutableStateOf(false) }
     var elegida by rememberSaveable { mutableStateOf<Int?>(null) }
+    // "Atrás" en el mapa: primero cierra la tarjeta, luego vuelve a la lista (no saca de la pestaña).
+    androidx.activity.compose.BackHandler(enabled = verMapa) {
+        if (elegida != null) elegida = null else verMapa = false
+    }
     val h24 = remember { android.text.format.DateFormat.is24HourFormat(contexto) }
 
     fun ubicar() {
@@ -245,9 +250,9 @@ fun PantallaGasolina(
         if (verMapa && mapaDisponible) {
             Column(Modifier.padding(padding).fillMaxSize()) {
                 controles()
-                error?.let { msg -> Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp, 4.dp)) }
+                error?.let { msg -> AvisoError(msg, onCargar) }
                 when {
-                    datos == null && cargando -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(56.dp)) }
+                    datos == null && cargando -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Cargando() }
                     datos == null -> TextButton(onClick = onCargar, modifier = Modifier.padding(16.dp)) { Text("Reintentar") }
                     origen == null -> Text("Elige un mercado o usa tu ubicación.", modifier = Modifier.padding(16.dp))
                     else -> {
@@ -286,7 +291,7 @@ fun PantallaGasolina(
                                                 onFila = null,
                                             )
                                         }
-                                        IconButton(onClick = { elegida = null }) { Icon(Icons.Filled.Close, contentDescription = "Cerrar") }
+                                        IconButton(onClick = { elegida = null }) { Icon(Icons.Filled.Close, contentDescription = "Cerrar detalle de ${g.estacion.n}") }
                                     }
                                 }
                             }
@@ -305,12 +310,10 @@ fun PantallaGasolina(
         }
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { controles() }
-            error?.let { msg ->
-                item { Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp, 8.dp)) }
-            }
+            error?.let { msg -> item { AvisoError(msg, onCargar) } }
             when {
                 datos == null && cargando -> item {
-                    Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(56.dp)) }
+                    Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { Cargando() }
                 }
                 datos == null -> item { TextButton(onClick = onCargar, modifier = Modifier.padding(16.dp)) { Text("Reintentar") } }
                 porPrecio.isEmpty() -> item { sinResultados(Modifier.padding(16.dp)) }
@@ -379,7 +382,9 @@ private fun TarjetaResumenGasolina(lista: List<GasolineraCercana>, tipo: Combust
         modifier = Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) {},
     ) {
         Column(Modifier.padding(20.dp)) {
-            Text("La ${tipo.nombre} más barata a ${radio.toInt()} km", style = MaterialTheme.typography.labelLarge)
+            Text(
+                (if (tipo == Combustible.DIESEL) "El diésel más barato" else "La ${tipo.nombre} más barata") + " a ${radio.toInt()} km",
+                style = MaterialTheme.typography.labelLarge)
             Text("${pesos(r.masBarata.precio)}/L", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
             Text("${r.masBarata.estacion.n} · a ${distancia(r.masBarata.km)}", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
@@ -389,7 +394,7 @@ private fun TarjetaResumenGasolina(lista: List<GasolineraCercana>, tipo: Combust
             )
             if (r.ahorroTanque >= 1) {
                 Text(
-                    "Ahorras ~${pesosRedondo(r.ahorroTanque)} en un tanque de ${LITROS_TANQUE.toInt()} L contra la más cara (${pesos(r.masCara.precio)}).",
+                    "Ahorras unos ${pesosRedondo(r.ahorroTanque)} en un tanque de ${LITROS_TANQUE.toInt()} L contra la más cara (${pesos(r.masCara.precio)}).",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -424,7 +429,7 @@ private fun FilaGasolinera(
         ) {
             Icon(
                 if (favorita) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                contentDescription = "Gasolinera favorita",
+                contentDescription = "Favorita: ${g.estacion.n}",
                 tint = if (favorita) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -434,17 +439,43 @@ private fun FilaGasolinera(
                 if (!g.km.isNaN()) add("a ${distancia(g.km)}")
                 if (esLaMasBarata) add("la más barata")
                 diferencia?.let {
-                    add(if (it <= 0.005) "la más barata cerca" else "${pesos(it)} más por litro (~${pesosRedondo(it * LITROS_TANQUE)} por tanque)")
+                    add(if (it <= 0.005) "la más barata cerca" else "${pesos(it)} por litro más que la más barata (unos ${pesosRedondo(it * LITROS_TANQUE)} por tanque)")
                 }
             }
             Text(detalle.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("${pesos(g.precio)} el litro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(8.dp))
-        FilledTonalButton(onClick = onIr, shapes = ButtonDefaults.shapes(), contentPadding = PaddingValues(horizontal = 14.dp)) {
+        FilledTonalButton(
+            onClick = onIr,
+            shapes = ButtonDefaults.shapes(),
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            modifier = Modifier.semantics { contentDescription = "Cómo llegar a ${g.estacion.n}, abre la app de mapas" },
+        ) {
             Icon(Icons.Filled.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Ir")
         }
+    }
+}
+
+/** Error de descarga con botón para reintentar (también cuando ya hay datos guardados). */
+@Composable
+private fun AvisoError(mensaje: String, onReintentar: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(mensaje, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        TextButton(onClick = onReintentar) { Text("Reintentar") }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Cargando() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+        LoadingIndicator(Modifier.size(56.dp))
+        Text("Cargando precios de gasolina…", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
 }

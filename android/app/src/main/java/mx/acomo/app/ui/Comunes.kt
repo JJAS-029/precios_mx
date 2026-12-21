@@ -39,6 +39,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -169,8 +171,11 @@ fun BotonMercado(mercado: Mercado?, onClick: () -> Unit, modifier: Modifier = Mo
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         shape = MaterialTheme.shapes.large,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics(mergeDescendants = true) {
-            contentDescription = if (mercado != null) "Tu central: ${mercado.ciudad}, ${mercado.estado}. Tocar para cambiar" else "Elegir mercado"
+        // Una sola lectura para TalkBack ("Tu central: Toluca…, botón, toca dos veces para cambiar de central").
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).clearAndSetSemantics {
+            contentDescription = if (mercado != null) "Tu central: ${mercado.ciudad}, ${mercado.nombre}, ${mercado.estado}" else "Elegir mercado"
+            role = Role.Button
+            onClick(label = "cambiar de central") { onClick(); true }
         },
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -194,7 +199,7 @@ fun BotonMercado(mercado: Mercado?, onClick: () -> Unit, modifier: Modifier = Mo
                     )
                 }
             }
-            Text("Cambiar", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text("Cambiar", color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -210,11 +215,14 @@ fun LineaActualizacion(ultimaFecha: String, revisado: String?, modifier: Modifie
     val texto = buildString {
         if (ultimaFecha.isNotBlank()) {
             append(
-                if (viejo) "⚠ Este mercado no publica precios desde el ${fechaCorta(ultimaFecha)}"
+                if (viejo) "Atención: este mercado no publica precios desde el ${fechaCorta(ultimaFecha)}"
                 else "Precios oficiales de mayoreo (SNIIM) del ${fechaCorta(ultimaFecha)}",
             )
         }
-        if (!revisado.isNullOrBlank() && !viejo) append(" · revisado el ${fechaCorta(revisado)}")
+        // Solo si la revisión fue otro día: "del mié 16 dic · revisado el mié 16 dic" repetía la fecha.
+        if (!revisado.isNullOrBlank() && !viejo && fechaCorta(revisado) != fechaCorta(ultimaFecha)) {
+            append(" · revisado el ${fechaCorta(revisado)}")
+        }
     }
     if (texto.isBlank()) return
     Text(
@@ -285,6 +293,10 @@ fun Cambio(valor: Double?, modifier: Modifier = Modifier, contra: String = "cont
         modifier = modifier.clearAndSetSemantics { contentDescription = cambioHablado(valor, contra) },
     )
 }
+
+/** Categoría que se muestra en la fila: la misma que usa el filtro (un chile fresco dice "Chiles", no "Verduras"). */
+fun categoriaVisible(p: Producto): String =
+    if (Filtro.CHILES.incluye(p) && normalizar(p.categoria) != "chiles secos") "Chiles" else categoriaVisible(p.categoria)
 
 /** Nombre de categoría como se dice: el SNIIM usa "Hortalizas" y "Chiles Secos". */
 fun categoriaVisible(categoria: String): String = when (normalizar(categoria)) {

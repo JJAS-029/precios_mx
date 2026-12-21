@@ -1,0 +1,92 @@
+REVISOR: Revisor UI visual
+
+1. **Severidad**: Major
+   **Criterio**: A5
+   **Dónde**: Modo oscuro con temas Plus (`TarjetaBarato` en `android/app/src/main/java/mx/acomo/app/ui/PantallaLista.kt:286`, `TarjetaPlus` en `android/app/src/main/java/mx/acomo/app/ui/PantallaAjustes.kt:232`, paletas en `android/app/src/main/java/mx/acomo/app/ui/theme/Paletas.kt:52-53,114-115,176-177,238-239`)
+   **Hallazgo**: Mientras el esquema oscuro gratuito (`Oscuro` en `Tema.kt:48`) usa un `tertiaryContainer` oscuro (`#1F4E4B`) con texto claro (`#BCECE7`), las cuatro paletas oscuras de Plus (`JitomateOscuro`, `MandarinaOscuro`, `JamaicaOscuro`, `MaizAzulOscuro`) asignan tonos pastel muy luminosos a `tertiaryContainer` (`#F9C98E`, `#FDE7A1`, `#EBCCFB`, `#F1CEFC`) con texto oscuro. Esto afecta a quienes compran Plus y usan modo oscuro: en la pantalla principal (`Barato esta semana`) aparecen tarjetas brillantes deslumbrantes con insignias gris oscuro encima (`fondoInsignia()`), y en `Ajustes` la tarjeta `TarjetaPlus` queda como un bloque claro donde además un `Button` con `primary` pastel (`#F9B6AF`, `#F7B999`, `#ECB7D3`, `#BFC4EE`) pierde separación visual frente al fondo pastel de la tarjeta.
+   **Recomendación**: Corregir `tertiaryContainer` (tono oscuro ~30) y `onTertiaryContainer` (tono claro ~90) en los cuatro `darkColorScheme` de `Paletas.kt`, igualando la jerarquía tonal de `Oscuro` en `Tema.kt:48`.
+
+2. **Severidad**: Major
+   **Criterio**: A6
+   **Dónde**: Pestañas principales (`02_lista_arriba.png`, `11_mandado.png`, `12_gasolina_lista.png`, `13_gasolina_mapa.png`, `14_gasolina_mapa_tarjeta.png`, `21_lista_oscuro.png`, `24_lista_letra_grande.png`; `android/app/src/main/java/mx/acomo/app/MainActivity.kt:161-186`, `android/app/src/main/java/mx/acomo/app/ui/Anuncios.kt:55-64`)
+   **Hallazgo**: `BannerAnuncio` se apila justo encima de la `NavigationBar`, sin divisor inferior (`Anuncios.kt:56` solo incluye `HorizontalDivider` arriba) y con la etiqueta `"Anuncio"` desalineada a `8.dp` en lugar de la grilla de `16.dp`. En `14_gasolina_mapa_tarjeta.png`, el botón principal **"Ir"** y el cierre **"×"** de la tarjeta flotante quedan a 12 dp encima del botón azul **"OPEN >"** del anuncio, propiciando toques accidentales con el pulgar al operar con una mano o cambiar de pestaña. Además, en `21_lista_oscuro.png` el bloque blanco del anuncio rompe bruscamente entre la superficie oscura y la barra inferior, y junto con la `NavigationBar` fija consume ~160 dp de pantalla vertical, recortando el contenido (p. ej. el precio `$22.59 el litro` en `12_gasolina_lista.png` y las tarjetas de temporada en `02_lista_arriba.png`).
+   **Recomendación**: Separar claramente el anuncio de los controles de navegación (añadir `HorizontalDivider` inferior, margen interno uniforme y alinear `"Anuncio"` a `16.dp`), evitar mostrar el banner fijo debajo del mapa interactivo con tarjeta flotante en `PantallaGasolina`, o reubicarlo dentro del flujo con scroll (p. ej., después de las tarjetas destacadas) para que nunca quede entre un botón de acción y la `NavigationBar`.
+
+3. **Severidad**: Major
+   **Criterio**: A1, A3
+   **Dónde**: `Mis precios` (`20_mis_precios.png`; `android/app/src/main/java/mx/acomo/app/ui/PantallaMisPrecios.kt:97-111,157`)
+   **Hallazgo**: En `ListItem.trailingContent`, Material 3 aplica por defecto `typography.labelSmall` (11 sp). Como `PantallaMisPrecios.kt:106` no define `style` para `"$40.00/kg"`, el precio guardado se renderiza diminuto —más pequeño que el `TextButton("Borrar")` (`14 sp`, verde primario) justo debajo y que el texto de apoyo—, invirtiendo la jerarquía visual y haciendo que `"Borrar"` sea el elemento más llamativo de la fila. Además, el indicador circular de `14.dp` (`PantallaMisPrecios.kt:157`) queda desproporcionadamente pequeño y pegado arriba frente a las insignias de `40–44 dp` del resto de la app.
+   **Recomendación**: Aplicar `style = MaterialTheme.typography.titleMedium` y `fontWeight = FontWeight.Bold` al precio en `PantallaMisPrecios.kt:106` (como en `PantallaLista.kt:327`), reemplazar `TextButton("Borrar")` por un `IconButton` con `Icons.Outlined.DeleteOutline` (consistente con `PantallaMandado.kt:284-286`) y dar al veredicto una insignia o pastilla visualmente equilibrada.
+
+4. **Severidad**: Major
+   **Criterio**: A4, A1
+   **Dónde**: `Gasolina` lista y mapa (`12_gasolina_lista.png`, `13_gasolina_mapa.png`, `14_gasolina_mapa_tarjeta.png`; `android/app/src/main/java/mx/acomo/app/ui/PantallaGasolina.kt:176-237`)
+   **Hallazgo**: La cabecera de `Gasolina` apila demasiadas filas de controles antes del contenido: `TopAppBar`, ubicación + `"Actualizar"`, selector segmentado de combustible, `FlowRow` donde `"Más cercanas primero"` cae solo a una segunda línea (`12_gasolina_lista.png`), aviso CNE en dos líneas y tarjeta resumen (o leyenda). En `12_gasolina_lista.png` solo cabe una gasolinera completa sobre el anuncio (la segunda queda cortada por la mitad en el precio). En `13_gasolina_mapa.png` el mapa queda reducido a menos de la mitad de la pantalla y en `14_gasolina_mapa_tarjeta.png` a menos de un tercio.
+   **Recomendación**: Compactar los controles superiores: integrar el orden (`Más baratas` / `Más cercanas`) como chip o botón breve junto al encabezado `"Cerca de aquí"` para eliminar la fila huérfana de `FlowRow`, y acortar el texto de la CNE en la cabecera a una sola línea (p. ej., `"Datos CNE · hoy 5:36 p. m."`), dejando el detalle completo al pie.
+
+5. **Severidad**: Major
+   **Criterio**: A4, A1
+   **Dónde**: `Gasolina` mapa con tarjeta (`14_gasolina_mapa_tarjeta.png`; `android/app/src/main/java/mx/acomo/app/ui/MapaGasolineras.kt:223-229`, `android/app/src/main/java/mx/acomo/app/ui/PantallaGasolina.kt:271-291`)
+   **Hallazgo**: Al abrir la tarjeta inferior de una gasolinera, `MapaGasolineras.kt:225` desplaza el logo y botón `(i)` de MapLibre `150 dp` hacia arriba, provocando que `"MapLibre (i)"` se encime directamente sobre varios puntos de gasolineras en el cuadrante inferior izquierdo (`14_gasolina_mapa_tarjeta.png`). Además, la tarjeta (`PantallaGasolina.kt:277-290`) añade el `IconButton(Close)` a la derecha de toda `FilaGasolinera` alineado arriba, empujando el botón `"Ir"` hacia adentro y apretando el subtítulo (`a 750 m · $1.40 más por litro (~$56 por tanque)`) en una columna estrecha y desbalanceada.
+   **Recomendación**: Renderizar la tarjeta seleccionada fuera del `Box` superpuesto (como panel inferior fijo dentro de la `Column` bajo el `MapView`) para que el mapa se redimensione y `MapLibre (i)` quede siempre limpio en la esquina sin pisar marcadores. Reorganizar la tarjeta en dos filas: arriba estrella + nombre + botón `×`; abajo distancia/diferencia + precio a la izquierda y botón `"Ir"` a la derecha.
+
+6. **Severidad**: Major
+   **Criterio**: A2, A5
+   **Dónde**: `Precios` carruseles de portada (`02_lista_arriba.png`, `03b_lista_cambios.png`, `21_lista_oscuro.png`; `android/app/src/main/java/mx/acomo/app/ui/TemporadaUi.kt:187-198` vs `android/app/src/main/java/mx/acomo/app/ui/PantallaLista.kt:289-302`)
+   **Hallazgo**: Los dos carruseles consecutivos de la portada rompen consistencia entre sí y con el modo oscuro:
+   - En `21_lista_oscuro.png`, `"Barato esta semana"` usa `fondoInsignia()` (`surfaceContainerHighest`, gris oscuro `#33362E`), pero `"De temporada"` usa `surfaceContainerLowest` (`TemporadaUi.kt:190`), que en modo oscuro es casi negro (`#0C0F09`, y `#000000` puro en temas Plus), contradiciendo el propio criterio de `Comunes.kt:228` y generando manchas negras discordantes.
+   - En `03b_lista_cambios.png`, las tarjetas de `"De temporada"` tienen alturas desiguales (`Plátano Chiapas calidad exportación` es más alta que `Chayote sin espinas`) porque falta `minLines = 2` (presente en `PantallaLista.kt:300`).
+   - Los anchos difieren (`160–200 dp` en `PantallaLista.kt:289` vs `150–190 dp` en `TemporadaUi.kt:187`), desalineando visualmente ambos carruseles.
+   **Recomendación**: Unificar ambos carruseles (o extraer un composable compartido) usando `fondo = fondoInsignia()`, `minLines = 2` en el nombre y el mismo `widthIn(min = 160.dp, max = 200.dp)`.
+
+7. **Severidad**: Major
+   **Criterio**: A1, A4
+   **Dónde**: `Precios` y `Detalle` con letra grande (`02_lista_arriba.png`, `24_lista_letra_grande.png`, `25_detalle_letra_grande.png`; `android/app/src/main/java/mx/acomo/app/ui/PantallaLista.kt:184-251`, `android/app/src/main/java/mx/acomo/app/ui/Comunes.kt:207-226`, `android/app/src/main/java/mx/acomo/app/ui/PantallaDetalle.kt:278-286`)
+   **Hallazgo**: En `02_lista_arriba.png` (y sobre todo en `24_lista_letra_grande.png` al 130 %), la acumulación de cabecera (`BotonMercado`, `LineaActualizacion` en 2 líneas que repite la misma fecha `"del mié 16 dic · revisado el mié 16 dic"`, buscador, chips y dos carruseles altos) impide ver siquiera un producto de `"Todos los productos"` sin desplazarse más de una pantalla. Además, en `25_detalle_letra_grande.png` (`PantallaDetalle.kt:278-286`), la `Row` con `$7.14 /kg` y la píldora `▼ -50% vs. semana pasada` ya está al límite de colisión con un precio de un dígito al 130 %; con precios de tres dígitos (`$120.00/kg`) o letra al 150–200 % el diseño se aprieta o rompe.
+   **Recomendación**: Omitir `"· revisado el ..."` en `LineaActualizacion` cuando coincide con `ultimaFecha` para que quepa en una línea y compactar los carruseles de portada. En `PantallaDetalle.kt:278`, cambiar la `Row` del precio de mayoreo y la píldora de cambio a `FlowRow` (con `Arrangement.spacedBy(8.dp)` y alineación vertical centrada) para que la píldora baje limpiamente si no cabe.
+
+8. **Severidad**: Major
+   **Criterio**: A1, A5
+   **Dónde**: `Detalle` mapa nacional en modo claro (`09_detalle_mapa.png` frente a `23_detalle_oscuro_mapa.png`; `android/app/src/main/java/mx/acomo/app/ui/MapaPrecios.kt:78,188-194,358-370`)
+   **Hallazgo**: En modo claro, el color del nivel intermedio de la escala (`ColoresMapa.claro[2] = #E4E2DC`) es visualmente casi idéntico al color de la tarjeta (`surfaceContainer = #EEEFE3`) que se ve a través de los estados `"Sin datos"` dibujados solo con contorno (`MapaPrecios.kt:193`). En `09_detalle_mapa.png`, Yucatán (con datos en nivel normal) apenas se diferencia de Chihuahua, Coahuila o Baja California (sin datos), y lo mismo sucede entre el tercer cuadro de la leyenda y `"Sin datos"`. En modo oscuro (`23_detalle_oscuro_mapa.png`) el contraste sí es claro.
+   **Recomendación**: Dar un relleno distinto a los estados `"Sin datos"` en modo claro (por ejemplo `surfaceContainerLowest` `#FFFFFF` o un patrón rayado suave) y oscurecer ligeramente el gris neutro central en `ColoresMapa.claro` (p. ej. `#D0CEC6`) para que mapa y leyenda se distingan con claridad incluso bajo luz solar directa.
+
+9. **Severidad**: Major
+   **Criterio**: A3
+   **Dónde**: `Elegir mercado`, `Precios` y `Gasolina` (`01_elegir_mercado.png`, `02_lista_arriba.png`, `12_gasolina_lista.png`, `13_gasolina_mapa.png`, `21_lista_oscuro.png`; `PantallaLista.kt:194-216`, `PantallaMercados.kt:179-196`, `PantallaGasolina.kt:217-220`, `MapaGasolineras.kt:158,264-273`)
+   **Hallazgo**: Tres desviaciones concretas de patrones de Material 3 reducen la claridad visual:
+   - Los `FilterChip` seleccionados (`Todos`, `5 km`) omiten el `leadingIcon` de palomita estándar de Material 3 y dependen solo de un cambio suave de relleno sin borde (`21_lista_oscuro.png`, `12_gasolina_lista.png`).
+   - En `13_gasolina_mapa.png`, los 3 controles secundarios de zoom/centrado son `SmallFloatingActionButton` en `primaryContainer` (verde lima brillante), compitiendo con los marcadores del mapa y repitiendo el acento reservado para tarjetas principales; además, el punto azul de ubicación (`#1A73E8`) es casi del mismo azul y tamaño que las gasolineras más baratas (`#2166AC`, `MapaGasolineras.kt:158` vs `MapaPrecios.kt:78`).
+   - Los buscadores (`01_elegir_mercado.png`, `02_lista_arriba.png`) usan `OutlinedTextField` con `shape = CircleShape` y `label`, lo que al enfocar produce una muesca que corta la curva del borde en píldora, en lugar del campo relleno estándar de búsqueda de Material 3.
+   **Recomendación**: Añadir `leadingIcon` de `Icons.Filled.Check` (`FilterChipDefaults.IconSize`) cuando `selected == true` en todos los `FilterChip`; estilizar los botones de mapa con `containerColor = MaterialTheme.colorScheme.surfaceContainerHigh` y `contentColor = MaterialTheme.colorScheme.onSurface`, diferenciando el punto de usuario (halo más visible o forma distinta); y usar `TextField`/`SearchBar` relleno (`surfaceContainerHigh`, `CircleShape`, solo `placeholder` sin `label`) en los buscadores.
+
+10. **Severidad**: Nit
+    **Criterio**: A2
+    **Dónde**: `Precios`, `Ajustes` y `Mis precios` (`03b_lista_cambios.png`, `09_detalle_mapa.png`, `15_ajustes_arriba.png`, `17_ajustes_fuentes.png`, `20_mis_precios.png`; `PantallaAjustes.kt:139,230,312`, `PantallaMisPrecios.kt:133`, `Equivalencias.kt:134,141`, `PantallaDetalle.kt:529`)
+    **Hallazgo**: Hay inconsistencias en contenedores y formato visual entre pantallas:
+    - En `Ajustes`, `TarjetaPlus` usa `shapes.extraLarge` (`36 dp`), `Color` y `Avisos` usan `shapes.large` (`28 dp`), mientras `Fuentes oficiales y aviso` y `Acerca de` quedan fuera de tarjeta directamente sobre el fondo (`17_ajustes_fuentes.png`).
+    - En `Mis precios` (`20_mis_precios.png`), la tarjeta `Resumen` usa `Card` por defecto (`shapes.medium` de `20 dp`, color `surfaceVariant` más grisáceo y padding `16 dp`) en vez del estilo unificado `shapes.large` + `surfaceContainer` + `20 dp`.
+    - En `"Está caro, mejor cambia"` (`03b_lista_cambios.png`, `Equivalencias.kt:134,141`) y `"En mercados cercanos"` (`09_detalle_mapa.png`, `PantallaDetalle.kt:529`) los precios omiten `/kg`, a diferencia del resto de listas y tarjetas adyacentes.
+    **Recomendación**: Promover `Tarjeta` (`PantallaDetalle.kt:536`) a `Comunes.kt` para uniformar radio (`shapes.large`), superficie y padding en `Ajustes` (incluida `SeccionFuentes` y `TarjetaPlus`) y `Mis precios`, y agregar `/kg` a los precios en `SeccionCambios` y `TarjetaCercanos`.
+
+11. **Severidad**: Nit
+    **Criterio**: A2, A3
+    **Dónde**: `Detalle`, `Mandado`, `Gasolina` y `Ajustes` (`04_detalle_arriba.png`, `11_mandado.png`, `12_gasolina_lista.png`, `15_ajustes_arriba.png`, `19_guardado_snackbar.png`; `PantallaDetalle.kt:273,418,473,482`, `PantallaGasolina.kt:146,195,445`, `PantallaMandado.kt:154`, `PantallaAjustes.kt:173-184`)
+    **Hallazgo**: Pequeños desajustes de pulido visual y de componentes Material 3:
+    - En `04_detalle_arriba.png`, `"¿Cómo se calcula?"` (`PantallaDetalle.kt:273`) y `"Ver mandado"` (`PantallaDetalle.kt:482`) se ven sangrados `12 dp` a la derecha respecto al texto de arriba por usar `TextButtonContentPadding`, a diferencia de `MapaPrecios.kt:131` que usa `horizontal = 0.dp`.
+    - Los iconos dentro de botones mezclan `24 dp` (`Agregar` en `PantallaDetalle.kt:473`, `Mapa` en `PantallaGasolina.kt:146`, `Agregar productos` en `PantallaMandado.kt:154`) con `18 dp` (`Actualizar` justo debajo de `Mapa` en `12_gasolina_lista.png`, `Ir`, `Usar mi ubicación`, `Activar notificaciones`).
+    - En `19_guardado_snackbar.png` (`PantallaDetalle.kt:418`), `"✓ Guardado en Mis precios"` usa un carácter Unicode `"✓"` en vez de `Icon(Icons.Filled.Check, ...)` (igual que `"⚠"` en `Comunes.kt:213` y `PantallaMandado.kt:259`).
+    - En `15_ajustes_arriba.png` (`PantallaAjustes.kt:173-184`), falta un `Spacer` entre `"Colores de tu fondo de pantalla"` y el candado `Plus`, dejándolos casi pegados.
+    **Recomendación**: Alinear los `TextButton` dentro de tarjetas con `PaddingValues(horizontal = 0.dp, vertical = 8.dp)`, fijar `Modifier.size(ButtonDefaults.IconSize)` (`18 dp`) en todos los iconos dentro de botones, sustituir `"✓"` por un `Icon` vectorial y añadir `Spacer(Modifier.width(12.dp))` antes del bloque de candado en `PantallaAjustes.kt:178`.
+
+12. **Severidad**: Nit
+    **Criterio**: A4, A2
+    **Dónde**: `Detalle` gráfica y `Mi mandado` (`07_detalle_grafica.png`, `11_mandado.png`; `android/app/src/main/java/mx/acomo/app/ui/Grafica.kt:69-78,197-206`, `android/app/src/main/java/mx/acomo/app/ui/PantallaMandado.kt:265-268,296-371`)
+    **Hallazgo**: En `07_detalle_grafica.png`, el `SingleChoiceSegmentedButtonRow` de 4 segmentos (`1 mes | 3 meses | 6 meses | 1 año`) dentro de una tarjeta con `72 dp` totales de margen horizontal deja muy poco espacio a `"3 meses"` y `"6 meses"` con letra normal; al llevar `maxLines = 1` sin elipsis (`Grafica.kt:76`), el escalado de texto del sistema recortará las etiquetas. Además, el tope inferior `$4.29` queda pegado encima de `21 sep` (`Grafica.kt:197-206`). En `11_mandado.png`, el botón `"≈ 200 g · usar kilos"` debajo del selector de cantidad casi duplica la altura de los artículos por pieza frente a los de kilo, dejando mucho aire vacío bajo el subtotal; además, los botones `"Compartir"` y `"Guardar lista"` en `TarjetaTotal` (`PantallaMandado.kt:265`) usan una `Row` sin salto de línea que se apretará con letra grande.
+    **Recomendación**: En `Grafica.kt`, sustituir los 4 segmentos rígidos por una `LazyRow` de `FilterChip` (o etiquetas compactas con `TextOverflow.Ellipsis` y nombre completo en semántica) y añadir `padding(bottom = 4.dp)` a `pesos(yMin)`. En `PantallaMandado.kt`, mover `"≈ 200 g · usar kilos"` a la columna izquierda debajo del subtotal para equilibrar la altura de fila y cambiar la `Row` de `TarjetaTotal` por `FlowRow`.
+
+## Conservar
+
+- **Jerarquía de cifras clave en tarjetas `primaryContainer`** (`04_detalle_arriba.png`, `11_mandado.png`, `12_gasolina_lista.png`, `22_detalle_oscuro.png`): el uso de `displaySmall`/`displayMedium` con `FontWeight.Black` hace que el dato principal (`hasta $11/kg`, `$146`, `$22.59/L`) se lea en el primer vistazo tanto en modo claro como en oscuro.
+- **Identidad visual Material 3 Expressive y píldora de contraste** (`02_lista_arriba.png`, `04_detalle_arriba.png`, `05_detalle_semaforo.png`): las insignias con formas `MaterialShapes`, los bloques de semáforo de alto contraste y la píldora con superficie propia para el cambio semanal (`PantallaDetalle.kt:283`) aportan personalidad sin sacrificar legibilidad.
+- **Visualizaciones con contornos y paleta divergente azul–rojo** (`08_detalle_temporada.png`, `13_gasolina_mapa.png`, `23_detalle_oscuro_mapa.png`): delinear barras de temporada y puntos del mapa —junto con la paleta adaptada a modo oscuro en el mapa nacional— mantiene legibilidad clara para personas con daltonismo.

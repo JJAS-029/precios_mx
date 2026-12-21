@@ -4,6 +4,8 @@ import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -231,7 +233,7 @@ fun PantallaMandado(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun TarjetaTotal(p: mx.acomo.app.data.Presupuesto, n: Int, mercado: String, onCompartir: () -> Unit, onGuardar: () -> Unit) {
     val sobre = MaterialTheme.colorScheme.onPrimaryContainer
@@ -256,13 +258,13 @@ private fun TarjetaTotal(p: mx.acomo.app.data.Presupuesto, n: Int, mercado: Stri
             )
             if (p.sinPrecio > 0) {
                 Text(
-                    "⚠ ${p.sinPrecio} sin precio en $mercado (no se suman).",
+                    "Atención: ${p.sinPrecio} sin precio en $mercado (no se suman).",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onCompartir, colors = colores, border = borde, shapes = ButtonDefaults.shapes()) { Text("Compartir") }
                 OutlinedButton(onClick = onGuardar, colors = colores, border = borde, shapes = ButtonDefaults.shapes()) { Text("Guardar lista") }
             }
@@ -280,7 +282,7 @@ private fun FilasListas(listas: List<ListaGuardada>, onCargar: (ListaGuardada) -
                 supportingContent = { Text("${l.articulos.size} producto${if (l.articulos.size == 1) "" else "s"}") },
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { onCargar(l) }) { Text("Usar") }
+                        TextButton(onClick = { onCargar(l) }) { Text("Usar", Modifier.clearAndSetSemantics { contentDescription = "Usar la lista ${l.nombre}" }) }
                         IconButton(onClick = { onBorrar(l.nombre) }) {
                             Icon(Icons.Outlined.DeleteOutline, contentDescription = "Borrar la lista ${l.nombre}")
                         }
@@ -307,6 +309,7 @@ private fun FilaMandado(l: LineaMandado, onCambiar: (ArticuloMandado) -> Unit, o
             Text(l.producto?.nombreVisible ?: l.articulo.nombre, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 l.subtotalEstimado?.let { "≈ ${pesosRedondo(it)}" } ?: "Sin precio aquí",
+                modifier = Modifier.semantics { l.subtotalEstimado?.let { contentDescription = "alrededor de ${pesosRedondo(it)}" } },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (l.subtotalEstimado == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
@@ -326,6 +329,7 @@ fun SelectorCantidad(a: ArticuloMandado, onCambiar: (ArticuloMandado) -> Unit) {
     val piezas = a.piezas
     val nombre = a.nombre.lowercase()
     val cantidadTexto = if (piezas != null) "$piezas pza${if (piezas == 1) "" else "s"}" else cantidad(a.kg)
+    val cantidadHablada = if (piezas != null) "$piezas ${if (piezas == 1) "pieza" else "piezas"}" else cantidad(a.kg)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val minimo = if (piezas != null) piezas <= 1 else a.kg <= 0.25
@@ -343,7 +347,7 @@ fun SelectorCantidad(a: ArticuloMandado, onCambiar: (ArticuloMandado) -> Unit) {
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(min = 64.dp).padding(horizontal = 4.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$cantidadTexto de $nombre" },
+                    .clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$cantidadHablada de $nombre" },
             )
             FilledTonalIconButton(onClick = {
                 onCambiar(
@@ -365,6 +369,9 @@ fun SelectorCantidad(a: ArticuloMandado, onCambiar: (ArticuloMandado) -> Unit) {
                 Text(
                     if (piezas != null) "≈ ${cantidad(a.kg)} · usar kilos" else "Usar piezas",
                     style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = if (piezas != null) "Unos ${cantidad(a.kg)}. Cambiar a kilos" else "Cambiar a piezas"
+                    },
                 )
             }
         }

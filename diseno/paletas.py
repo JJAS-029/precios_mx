@@ -13,6 +13,13 @@ for nombre, seed in SEMILLAS.items():
         partes = []
         for r in ROLES:
             argb = getattr(M, r).get_argb(s) if hasattr(M, r) else getattr(M, r)().get_argb(s)
+            # Contenedores con tonos fijos (claro 90/10, oscuro 30/90): Vibrant/TonalSpot dejaban contenedores
+            # saturados en claro (texto "primary" encima a ~2.6:1) y pastel brillante en oscuro (revisión ronda 2).
+            for base, paleta in (("primary", s.primary_palette), ("secondary", s.secondary_palette), ("tertiary", s.tertiary_palette)):
+                if r == base + "Container":
+                    argb = paleta.tone(30 if oscuro else 90)
+                elif r == "on" + base[0].upper() + base[1:] + "Container":
+                    argb = paleta.tone(90 if oscuro else 10)
             partes.append(f"{r} = Color(0x{argb & 0xFFFFFFFF:08X})")
         fn = "darkColorScheme" if oscuro else "lightColorScheme"
         print(f"private val {nombre}{'Oscuro' if oscuro else 'Claro'} = {fn}(\n    " + ",\n    ".join(partes) + ",\n)\n")

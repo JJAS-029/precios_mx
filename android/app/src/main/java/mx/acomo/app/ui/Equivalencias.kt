@@ -1,5 +1,11 @@
 package mx.acomo.app.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.Icons
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -121,9 +127,11 @@ fun SeccionCambios(sugerencias: List<SugerenciaCambio>, onAbrir: (String) -> Uni
                     Modifier.fillMaxWidth()
                         .clickable(onClickLabel = "Ver ${alt.producto.nombreVisible}") { onAbrir(alt.producto.id) }
                         .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .semantics(mergeDescendants = true) {
+                        .clearAndSetSemantics {
                             contentDescription = "${s.caro.nombreVisible} está caro, a ${pesos(s.resumenCaro.actual.frec)} el kilo. " +
                                 "Mejor ${alt.producto.nombreVisible}, a ${pesos(alt.resumen.actual.frec)} el kilo."
+                            role = Role.Button
+                            onClick(label = "ver ${alt.producto.nombreVisible}") { onAbrir(alt.producto.id); true }
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -131,14 +139,14 @@ fun SeccionCambios(sugerencias: List<SugerenciaCambio>, onAbrir: (String) -> Uni
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "${s.caro.nombreVisible} ${pesos(s.resumenCaro.actual.frec)}",
+                            "${s.caro.nombreVisible} ${pesos(s.resumenCaro.actual.frec)}/kg",
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         VsPromedio(s.resumenCaro.vsPromedio)
                         Text(
-                            "Mejor: ${alt.producto.nombreVisible} ${pesos(alt.resumen.actual.frec)}",
+                            "Mejor: ${alt.producto.nombreVisible} ${pesos(alt.resumen.actual.frec)}/kg",
                             fontWeight = FontWeight.Bold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -146,18 +154,19 @@ fun SeccionCambios(sugerencias: List<SugerenciaCambio>, onAbrir: (String) -> Uni
                         )
                         VsPromedio(alt.resumen.vsPromedio)
                     }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
 }
 
-/** "▲ +25 % vs. promedio" en rojo o "▼ -30 % vs. promedio" en verde. */
+/** "▲ +25 % contra su promedio" en rojo o "▼ -30 % contra su promedio" en verde. */
 @Composable
 private fun VsPromedio(valor: Double) {
     val texto = when {
-        valor >= 0.5 -> "▲ ${porcentaje(valor)} vs. promedio"
-        valor <= -0.5 -> "▼ ${porcentaje(valor)} vs. promedio"
+        valor >= 0.5 -> "▲ ${porcentaje(valor)} contra su promedio"
+        valor <= -0.5 -> "▼ ${porcentaje(valor)} contra su promedio"
         else -> "= en su promedio"
     }
     val color = when {

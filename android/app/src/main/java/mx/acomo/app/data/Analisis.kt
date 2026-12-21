@@ -251,8 +251,10 @@ data class Evaluacion(
 
 fun evaluarPrecio(precioOfrecido: Double, mayoreoFrec: Double, categoria: String): Evaluacion {
     val referencia = mayoreoFrec * factorMenudeo(categoria)
+    // La app muestra el tope redondeado ("hasta $11"): pagar exactamente eso también es buen precio.
+    val tope = maxOf(referencia, kotlin.math.round(referencia))
     val semaforo = when {
-        precioOfrecido <= referencia -> Semaforo.VERDE
+        precioOfrecido <= tope -> Semaforo.VERDE
         precioOfrecido <= referencia * TOLERANCIA_AMARILLO -> Semaforo.AMARILLO
         else -> Semaforo.ROJO
     }

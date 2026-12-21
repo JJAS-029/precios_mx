@@ -41,6 +41,8 @@ import mx.acomo.app.data.registrosCsv
 import mx.acomo.app.ui.theme.ColoresSemaforo
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.Icon
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.math.roundToInt
@@ -99,12 +101,12 @@ fun PantallaMisPrecios(
                     headlineContent = { Text(r.producto, maxLines = 2) },
                     supportingContent = {
                         val lugar = if (r.lugar.isBlank()) "" else " · ${r.lugar}"
-                        Text("${veredicto(r.semaforo)} · ${fechaCorta(r.fecha)}$lugar\nMayoreo ${pesos(r.mayoreo)} · ${sobreMayoreo(r.factor)}")
+                        Text("${veredicto(r.semaforo, r.factor)} · ${fechaCorta(r.fecha)}$lugar\nMayoreo ${pesos(r.mayoreo)} · ${sobreMayoreo(r.factor)}")
                     },
                     trailingContent = {
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("${pesos(r.precio)}/kg", fontWeight = FontWeight.SemiBold)
-                            TextButton(onClick = { aBorrar = r }) { Text("Borrar") }
+                            Text("${pesos(r.precio)}/kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            IconButton(onClick = { aBorrar = r }) { Icon(Icons.Outlined.Delete, contentDescription = "Borrar precio de ${r.producto}") }
                         }
                     },
                     modifier = Modifier.clickable(onClickLabel = "Ver precio de hoy") { onAbrirProducto(r.productoId) },
@@ -157,8 +159,8 @@ private fun Punto(semaforo: Semaforo) {
     Box(Modifier.size(14.dp).background(color, CircleShape).clearAndSetSemantics {})
 }
 
-private fun veredicto(s: Semaforo) = when (s) {
-    Semaforo.VERDE -> "Buen precio"
+private fun veredicto(s: Semaforo, factor: Double) = when (s) {
+    Semaforo.VERDE -> if (factor < 1.0) "Muy barato" else "Buen precio"
     Semaforo.AMARILLO -> "Un poco caro"
     Semaforo.ROJO -> "Caro"
 }

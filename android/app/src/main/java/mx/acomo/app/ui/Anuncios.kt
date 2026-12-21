@@ -58,8 +58,9 @@ fun BannerAnuncio(plus: Boolean, modifier: Modifier = Modifier) {
             "Anuncio",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp, top = 2.dp),
+            modifier = Modifier.padding(start = 16.dp, top = 2.dp),
         )
-        AndroidView({ vista }, Modifier.fillMaxWidth())
+        AndroidView({ vista }, Modifier.fillMaxWidth().padding(bottom = 4.dp))
+        HorizontalDivider()
     }
 }
