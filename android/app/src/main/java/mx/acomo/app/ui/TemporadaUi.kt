@@ -218,7 +218,11 @@ fun SeccionTemporada(productos: List<Pair<Producto, Double>>, onAbrir: (String) 
                         overflow = TextOverflow.Ellipsis,
                     )
                     p.resumen()?.let {
-                        Text("${pesos(it.actual.frec)}/kg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                        Text(
+                            "hasta ${mx.acomo.app.data.pesosRedondo(it.actual.frec * mx.acomo.app.data.factorMenudeo(p.categoria))}/kg",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Black,
+                        )
                     }
                     Text(
                         "Suele bajar ${abs(((indice - 1) * 100).roundToInt())}% este mes",

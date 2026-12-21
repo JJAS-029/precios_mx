@@ -31,6 +31,10 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.semantics.role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -205,6 +209,7 @@ fun PantallaDetalle(
                         Text("Más datos", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
                             listOfNotNull(
+                                "rango y promedio",
                                 "cómo ha cambiado",
                                 if (temporada != null) "temporada" else null,
                                 if (producto.regionReferencia == null) "precios en el país" else null,
@@ -218,6 +223,14 @@ fun PantallaDetalle(
             }
             AnimatedVisibility(masDatos) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Detalle del mayoreo que antes saturaba la tarjeta principal.
+                    Tarjeta {
+                        TituloTarjeta("Mayoreo esta semana")
+                        if (r.actual.min != null && r.actual.max != null && r.actual.min != r.actual.max) {
+                            Text("Rango: ${pesos(r.actual.min)} – ${pesos(r.actual.max)} el kilo", modifier = Modifier.padding(top = 4.dp))
+                        }
+                        Text("Promedio de 8 semanas: ${pesos(r.promedio8)} (hoy ${porcentaje(r.vsPromedio)} contra ese promedio)")
+                    }
                     TarjetaGrafica(producto, producto.regionReferencia ?: mercado.ciudad)
                     temporada?.let { TarjetaTemporada(it, aniosTemporada) }
                     // El pollo es un precio regional de referencia: un mapa o una comparación entre centrales
@@ -270,7 +283,6 @@ private fun TarjetaPrecio(
             Column {
                 Text(categoriaVisible(producto), style = MaterialTheme.typography.labelLarge)
                 val fecha = fechaCorta(fechaDatos)
-                if (fecha.isNotBlank()) Text("Dato más reciente: $fecha", style = MaterialTheme.typography.labelMedium)
                 producto.regionReferencia?.let {
                     Text("Referencia: centros de distribución de $it", style = MaterialTheme.typography.labelMedium)
                 }
@@ -308,11 +320,6 @@ private fun TarjetaPrecio(
                 Cambio(cambioSemanal, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contra = "contra la semana pasada", mostrarContra = true)
             }
         }
-        if (min != null && max != null) Text("Rango de la semana: ${pesos(min)} – ${pesos(max)}")
-        Text(
-            "Promedio de 8 semanas: ${pesos(promedio8)} (hoy ${porcentaje(vsPromedio)} contra ese promedio)",
-            style = MaterialTheme.typography.bodyMedium,
-        )
     }
     if (explicar) {
         val margen = ((factorMenudeo(producto.categoria) - 1) * 100).roundToInt()
@@ -352,41 +359,52 @@ private fun TarjetaSemaforo(
     val avisos = LocalAvisos.current
     val teclado = LocalSoftwareKeyboardController.current
     val peso = pesoPieza(producto.nombre)
-    var porPieza by rememberSaveable(producto.id) { mutableStateOf(false) }
+    // Unidad en que cobran: en el tianguis es común "a tanto el medio" o "el cuarto".
+    var unidad by rememberSaveable(producto.id) { mutableStateOf(UnidadCobro.KILO) }
+    val porPieza = unidad == UnidadCobro.PIEZA
     var texto by rememberSaveable(producto.id) { mutableStateOf("") }
     var lugar by rememberSaveable(producto.id) { mutableStateOf(ultimoLugar) }
     var guardado by rememberSaveable(producto.id) { mutableStateOf<String?>(null) }
     val escrito = texto.toDoubleOrNull()?.takeIf { it > 0 }
     // El semáforo siempre compara por kilo; si se cobra por pieza, se convierte con el peso promedio.
-    val precioKg = escrito?.let { if (porPieza && peso != null) it / peso else it }
+    val precioKg = escrito?.let {
+        when (unidad) {
+            UnidadCobro.PIEZA -> if (peso != null) it / peso else it
+            else -> it / unidad.kg
+        }
+    }
     val ev = precioKg?.let { evaluarPrecio(it, mayoreo, producto.categoria) }
     val sospechoso = ev != null && (ev.diferencia > 300 || precioKg < mayoreo * 0.3)
 
     Tarjeta {
         TituloTarjeta("¿Cuánto te cobran?")
-        if (peso != null) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                listOf(false to "Por kilo", true to "Por pieza").forEachIndexed { i, (valor, nombre) ->
-                    SegmentedButton(
-                        selected = porPieza == valor,
-                        onClick = { porPieza = valor },
-                        shape = SegmentedButtonDefaults.itemShape(i, 2),
-                    ) { Text(nombre, maxLines = 1) }
-                }
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 8.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            UnidadCobro.entries.filter { it != UnidadCobro.PIEZA || peso != null }.forEach { u ->
+                FilterChip(
+                    selected = unidad == u,
+                    onClick = { unidad = u },
+                    label = { Text(u.nombre) },
+                    leadingIcon = if (unidad == u) ({ Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                    modifier = Modifier.semantics { role = Role.RadioButton },
+                )
             }
         }
         OutlinedTextField(
             value = texto,
             onValueChange = { texto = limpiarPrecio(it) },
-            label = { Text(if (porPieza) "Precio por pieza" else "Precio por kilo") },
+            label = { Text("Precio " + unidad.etiqueta) },
             prefix = { Text("$") },
-            suffix = { Text(if (porPieza) "/pieza" else "/kg") },
+            suffix = { Text(unidad.sufijo) },
             trailingIcon = {
                 if (texto.isNotEmpty()) IconButton(onClick = { texto = "" }) { Icon(Icons.Filled.Close, contentDescription = "Borrar precio") }
             },
             supportingText = when {
                 sospechoso -> ({ Text("¿Seguro? El precio parece muy alto o muy bajo; revisa el número (así no se puede guardar).") })
                 porPieza && precioKg != null -> ({ Text("Equivale a ${pesos(precioKg)}/kg (pieza de ≈ ${((peso ?: 0.0) * 1000).roundToInt()} g)") })
+                unidad != UnidadCobro.KILO && precioKg != null -> ({ Text("Equivale a ${pesos(precioKg)}/kg") })
                 else -> null
             },
             isError = sospechoso,
@@ -433,7 +451,7 @@ private fun TarjetaSemaforo(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
-            val claveActual = "$texto|$lugar|$porPieza"
+            val claveActual = "$texto|$lugar|$unidad"
             if (guardado == claveActual) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -599,4 +617,12 @@ internal fun Tarjeta(destacada: Boolean = false, content: @Composable () -> Unit
     ) {
         Column(Modifier.padding(20.dp)) { content() }
     }
+}
+
+/** Cómo cobran en el puesto. */
+private enum class UnidadCobro(val nombre: String, val etiqueta: String, val sufijo: String, val kg: Double) {
+    KILO("Por kilo", "por kilo", "/kg", 1.0),
+    MEDIO("Por ½ kg", "por medio kilo", "/½ kg", 0.5),
+    CUARTO("Por ¼ kg", "por cuarto de kilo", "/¼ kg", 0.25),
+    PIEZA("Por pieza", "por pieza", "/pieza", 1.0),
 }

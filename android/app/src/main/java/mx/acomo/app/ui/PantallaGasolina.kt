@@ -41,6 +41,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -97,6 +101,8 @@ fun PantallaGasolina(
     favoritas: Map<String, String>,
     onFavorita: (Estacion) -> Unit,
     onCargar: () -> Unit,
+    /** Avisa si se está viendo el mapa (para no poner el anuncio debajo). */
+    onVistaMapa: (Boolean) -> Unit = {},
 ) {
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -115,6 +121,7 @@ fun PantallaGasolina(
     }
     var verMapa by rememberSaveable { mutableStateOf(false) }
     var elegida by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(verMapa) { onVistaMapa(verMapa && mapaDisponible) }
     // "Atrás" en el mapa: primero cierra la tarjeta, luego vuelve a la lista (no saca de la pestaña).
     androidx.activity.compose.BackHandler(enabled = verMapa) {
         if (elegida != null) elegida = null else verMapa = false
@@ -147,6 +154,18 @@ fun PantallaGasolina(
             TopAppBar(
                 title = { Text("Gasolina") },
                 actions = {
+                    IconButton(
+                        enabled = !buscando,
+                        onClick = {
+                            if (tienePermisoUbicacion(contexto)) ubicar()
+                            else pedirPermiso.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        },
+                    ) {
+                        Icon(
+                            Icons.Filled.MyLocation,
+                            contentDescription = if (buscando) "Buscando tu ubicación" else if (desdeUbicacion) "Actualizar mi ubicación" else "Usar mi ubicación",
+                        )
+                    }
                     if (mapaDisponible) TextButton(onClick = { verMapa = !verMapa }) {
                         Icon(if (verMapa) Icons.AutoMirrored.Filled.List else Icons.Outlined.Map, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
@@ -180,28 +199,6 @@ fun PantallaGasolina(
 
         val controles: @Composable () -> Unit = {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        when {
-                            desdeUbicacion -> "Cerca de tu ubicación"
-                            mercado != null -> "Cerca de ${mercado.ciudad} (centro)"
-                            else -> "Elige un mercado o usa tu ubicación"
-                        },
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    TextButton(
-                        enabled = !buscando,
-                        onClick = {
-                            if (tienePermisoUbicacion(contexto)) ubicar()
-                            else pedirPermiso.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                        },
-                    ) {
-                        Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (buscando) "Buscando…" else if (desdeUbicacion) "Actualizar" else "Usar mi ubicación")
-                    }
-                }
                 errorUbicacion?.let {
                     Text(
                         it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
@@ -219,18 +216,27 @@ fun PantallaGasolina(
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                     RADIOS.forEach { r ->
-                        FilterChip(selected = r == radio, onClick = { radio = r }, label = { Text("${r.toInt()} km") })
+                        FilterChip(
+                            selected = r == radio,
+                            onClick = { radio = r },
+                            label = { Text("${r.toInt()} km") },
+                            leadingIcon = if (r == radio) ({ Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                        )
                     }
-                    if (!verMapa) {
-                        FilterChip(selected = porCercania, onClick = { porCercania = !porCercania }, label = { Text("Más cercanas primero") })
-                    }
+                }
+                // Una sola línea de contexto: desde dónde se busca y cuándo se revisaron los precios.
+                val dondeTexto = when {
+                    buscando -> "Buscando tu ubicación…"
+                    desdeUbicacion -> "Cerca de tu ubicación"
+                    mercado != null -> "Cerca de ${mercado.ciudad} (centro)"
+                    else -> "Usa tu ubicación (arriba)"
                 }
                 datos?.let { d ->
                     val cuando = revisadoGasolina(d.generado, h24 = h24)
                     val viejo = (horasDesdeRevision(d.generado) ?: 0.0) > 48
                     if (cuando.isNotBlank()) {
                         Text(
-                            "Precios revisados en la Comisión Nacional de Energía (CNE) $cuando" +
+                            "$dondeTexto · precios de la CNE $cuando" +
                                 if (viejo) ". Pueden estar desactualizados." else "",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (viejo) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -332,7 +338,22 @@ fun PantallaGasolina(
                             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         }
                     }
-                    item { EncabezadoSeccion(if (porCercania) "Cerca de aquí (más cercanas primero)" else "Cerca de aquí (más baratas primero)") }
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            EncabezadoSeccion("Cerca de aquí", Modifier.weight(1f))
+                            TextButton(onClick = { porCercania = !porCercania }, modifier = Modifier.padding(end = 8.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (porCercania) "Más cercanas" else "Más baratas",
+                                    Modifier.clearAndSetSemantics {
+                                        contentDescription = "Ordenadas: " + (if (porCercania) "más cercanas primero" else "más baratas primero") +
+                                            ". Tocar para cambiar"
+                                    },
+                                )
+                            }
+                        }
+                    }
                     items(lista.take(50), key = { it.estacion.i }) { g ->
                         FilaGasolinera(
                             g, esLaMasBarata = g.estacion.i == masBarata?.estacion?.i,

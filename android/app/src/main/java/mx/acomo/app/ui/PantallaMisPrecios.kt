@@ -67,14 +67,7 @@ fun PantallaMisPrecios(
                 navigationIcon = { BotonVolver(onVolver) },
                 actions = {
                     if (registros.isNotEmpty()) {
-                        TextButton(onClick = {
-                            val envio = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Mis precios - ¿A cómo?")
-                                putExtra(Intent.EXTRA_TEXT, registrosCsv(registros, mercados))
-                            }
-                            contexto.startActivity(Intent.createChooser(envio, "Compartir mis precios como tabla"))
-                        }) { Text("Compartir tabla") }
+                        TextButton(onClick = { enviarTabla(contexto, registrosCsv(registros, mercados)) }) { Text("Enviar tabla") }
                     }
                 },
             )
@@ -140,7 +133,8 @@ private fun Resumen(registros: List<RegistroPrecio>) {
             )
             Text("En promedio pagas ${sobreMayoreo(promedio)}.")
             Text(
-                "Si compartes la tabla, nos ayudas a ajustar el semáforo con precios reales.",
+                "Con \"Enviar tabla\" nos mandas estos precios por correo (a ${CORREO_APP}). Nos ayudan a ajustar el " +
+                    "semáforo con precios reales. No se envía nada más.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -172,5 +166,26 @@ private fun sobreMayoreo(factor: Double): String {
         pct > 0 -> "$pct % más que el mayoreo"
         pct < 0 -> "${-pct} % menos que el mayoreo"
         else -> "lo mismo que el mayoreo"
+    }
+}
+
+private const val CORREO_APP = "ciencia.koala@gmail.com"
+
+/** Abre la app de correo con la tabla dirigida al equipo; si no hay app de correo, el menú de compartir. */
+private fun enviarTabla(contexto: android.content.Context, csv: String) {
+    val asunto = "Mis precios - ¿A cómo?"
+    val correo = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:")).apply {
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(CORREO_APP))
+        putExtra(Intent.EXTRA_SUBJECT, asunto)
+        putExtra(Intent.EXTRA_TEXT, csv)
+    }
+    runCatching { contexto.startActivity(correo) }.onFailure {
+        val envio = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(CORREO_APP))
+            putExtra(Intent.EXTRA_SUBJECT, asunto)
+            putExtra(Intent.EXTRA_TEXT, csv)
+        }
+        contexto.startActivity(Intent.createChooser(envio, "Enviar mis precios"))
     }
 }

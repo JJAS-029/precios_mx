@@ -12,6 +12,13 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Button
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import mx.acomo.app.R
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -119,16 +126,7 @@ fun PantallaMercados(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Column {
-                        Text("¿Dónde compras?")
-                        Text(
-                            "Elige la central de abasto más cercana",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
+                title = { Text(if (onVolver == null) "Bienvenida" else "¿Dónde compras?", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = { if (onVolver != null) BotonVolver(onVolver) },
             )
         },
@@ -146,10 +144,13 @@ fun PantallaMercados(
                         modifier = Modifier.padding(top = 12.dp),
                     )
                 } else {
-                    Text(error)
-                    FilledTonalButton(onClick = onReintentar, modifier = Modifier.padding(top = 12.dp)) {
-                        Text("Reintentar")
-                    }
+                    EstadoVacio(
+                        icono = Icons.Filled.CloudOff,
+                        titulo = "Sin conexión",
+                        texto = "$error\nLa primera vez se necesita internet para descargar los precios.",
+                        accion = "Reintentar",
+                        onAccion = onReintentar,
+                    )
                 }
             }
             return@Scaffold
@@ -167,12 +168,51 @@ fun PantallaMercados(
         }
 
         LazyColumn(Modifier.padding(padding).fillMaxSize()) {
+            if (onVolver == null) {
+                item {
+                    // Primer uso: qué es la app antes de pedir nada.
+                    Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(R.drawable.logo_koala),
+                            contentDescription = null,
+                            modifier = Modifier.size(64.dp),
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Column {
+                            Text("¿A cómo?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                            Text(
+                                "Cuánto es justo pagar en el mercado o tianguis, y dónde está la gasolina más barata.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            }
             item {
+                EncabezadoSeccion("¿Dónde compras?", Modifier.padding(top = 0.dp))
                 Text(
-                    "Los precios justos se calculan con el mayoreo de la central que elijas. " +
+                    "Los precios justos se calculan con el mayoreo de la central de abasto que elijas. " +
                         "Escoge la más cercana a donde compras; puedes cambiarla cuando quieras.",
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp, 4.dp),
+                    modifier = Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp),
+                )
+            }
+            item {
+                Button(
+                    shapes = ButtonDefaults.shapes(),
+                    onClick = usarUbicacion,
+                    enabled = !buscando,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 56.dp),
+                ) {
+                    Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (buscando) "Buscando tu ubicación…" else "Usar mi ubicación")
+                }
+                Text(
+                    aviso ?: "Tu ubicación solo se usa en tu teléfono para ordenar los mercados por cercanía.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (aviso != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp, 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             item {
@@ -193,24 +233,6 @@ fun PantallaMercados(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { teclado?.hide() }),
                     modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp),
-                )
-            }
-            item {
-                FilledTonalButton(
-                    shapes = ButtonDefaults.shapes(),
-                    onClick = usarUbicacion,
-                    enabled = !buscando,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                ) {
-                    Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (buscando) "Buscando tu ubicación…" else "Usar mi ubicación")
-                }
-                Text(
-                    aviso ?: "Tu ubicación solo se usa en tu teléfono para ordenar los mercados por cercanía.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (aviso != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp, 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             if (lat != null && busqueda.isBlank()) {

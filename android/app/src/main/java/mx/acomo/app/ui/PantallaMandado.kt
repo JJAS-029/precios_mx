@@ -381,4 +381,10 @@ fun SelectorCantidad(a: ArticuloMandado, onCambiar: (ArticuloMandado) -> Unit) {
 /** Artículo nuevo para el mandado: por pieza si el producto se suele comprar así, si no 1 kg. */
 fun articuloNuevo(producto: Producto): ArticuloMandado =
     pesoPieza(producto.nombre)?.let { articuloPorPiezas(producto.id, producto.nombreVisible, 1, it) }
-        ?: ArticuloMandado(producto.id, producto.nombreVisible, 1.0)
+        ?: ArticuloMandado(producto.id, producto.nombreVisible, if (seCompraPoco(producto)) 0.25 else 1.0)
+
+/** Ajo, chiles y chiles secos se compran por gramos: empiezan en un cuarto de kilo. */
+private fun seCompraPoco(p: Producto): Boolean {
+    val n = mx.acomo.app.data.normalizar(p.nombre)
+    return n.startsWith("ajo") || Filtro.CHILES.incluye(p)
+}

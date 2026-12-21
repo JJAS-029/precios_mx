@@ -103,7 +103,7 @@ private fun FilaAlternativa(p: Producto, r: Resumen, motivo: String, onClick: ()
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text("${pesos(r.actual.frec)}/kg", fontWeight = FontWeight.Bold)
+            Text("hasta ${mx.acomo.app.data.pesosRedondo(r.actual.frec * mx.acomo.app.data.factorMenudeo(p.categoria))}/kg", fontWeight = FontWeight.Bold)
             VsPromedio(r.vsPromedio)
         }
     }

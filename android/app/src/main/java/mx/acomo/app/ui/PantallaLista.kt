@@ -46,6 +46,15 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import mx.acomo.app.data.factorMenudeo
+import mx.acomo.app.data.pesosRedondo
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -185,7 +194,45 @@ fun PantallaLista(
             onRefresh = onActualizar,
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
+          // Buscador y filtros fijos arriba: al bajar por la lista siguen a la mano (uso con una sola mano en el mercado).
+          Column(Modifier.fillMaxSize()) {
+            Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+                TextField(
+                    value = busqueda,
+                    onValueChange = { busqueda = it },
+                    placeholder = { Text("Buscar producto: jitomate, limón…") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (busqueda.isNotEmpty()) {
+                            IconButton(onClick = { busqueda = "" }) { Icon(Icons.Filled.Close, contentDescription = "Borrar búsqueda") }
+                        }
+                    },
+                    singleLine = true,
+                    shape = CircleShape,
+                    colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { teclado?.hide() }),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp, 4.dp, 16.dp, 4.dp)
+                        .semantics { contentDescription = "Buscar producto" },
+                )
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(Filtro.entries.toList()) { f ->
+                        FilterChip(
+                            selected = f == filtro,
+                            onClick = { filtro = f },
+                            label = { Text(f.nombre) },
+                            leadingIcon = if (f == filtro) ({ Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                        )
+                    }
+                }
+                HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     BotonMercado(estado.mercadoActual, onCambiarMercado, Modifier.padding(top = 4.dp))
                     LineaActualizacion(
@@ -193,32 +240,6 @@ fun PantallaLista(
                         revisado = estado.indice?.generado,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
                     )
-                }
-                item {
-                    OutlinedTextField(
-                        value = busqueda,
-                        onValueChange = { busqueda = it },
-                        label = { Text("Buscar producto") },
-                        placeholder = { Text("jitomate, aguacate, limón…") },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (busqueda.isNotEmpty()) {
-                                IconButton(onClick = { busqueda = "" }) { Icon(Icons.Filled.Close, contentDescription = "Borrar búsqueda") }
-                            }
-                        },
-                        singleLine = true,
-                        shape = CircleShape,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { teclado?.hide() }),
-                        modifier = Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 4.dp),
-                    )
-                }
-                item {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(Filtro.entries.toList()) { f ->
-                            FilterChip(selected = f == filtro, onClick = { filtro = f }, label = { Text(f.nombre) })
-                        }
-                    }
                 }
                 estado.error?.let { msg -> item { Aviso(msg, onActualizar) } }
 
@@ -253,8 +274,8 @@ fun PantallaLista(
                     )
                     // Las filas muestran mayoreo; se dice aquí para que no se confunda con el precio del puesto.
                     Text(
-                        "Precio de mayoreo por kilo y cambio contra la semana pasada. Toca un producto para ver " +
-                            "cuánto es justo pagar en el mercado o tianguis.",
+                        "\"Hasta\": lo justo por kilo en mercado o tianguis. Abajo, el mayoreo de la central y su cambio " +
+                            "contra la semana pasada.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
@@ -276,13 +297,18 @@ fun PantallaLista(
                 }
                 item { FuenteSniim("Precios de mayoreo por kg.", Modifier.padding(16.dp)) }
             }
+          }
         }
     }
 }
 
 /** "Tomate verde, 12 pesos el kilo, 50 por ciento abajo de su promedio". */
+/** Precio justo en el puesto (lo que la persona necesita en el mercado): mayoreo más el margen de menudeo. */
+private fun precioJusto(p: Producto, mayoreo: Double): Double = mayoreo * factorMenudeo(p.categoria)
+
 private fun descripcionPrecio(p: Producto, precio: Double, vsPromedio: Double?): String = buildString {
-    append(p.nombreVisible).append(", ").append(pesos(precio)).append(" el kilo")
+    append(p.nombreVisible).append(", precio justo hasta ").append(pesosRedondo(precioJusto(p, precio))).append(" el kilo")
+    append(", mayoreo ").append(pesos(precio))
     vsPromedio?.let {
         val r = it.roundToInt()
         if (r != 0) append(", ${abs(r)} por ciento ${if (r < 0) "abajo" else "arriba"} de su promedio")
@@ -312,7 +338,8 @@ private fun TarjetaBarato(p: Producto, r: Resumen, onClick: () -> Unit) {
                 minLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text("${pesos(r.actual.frec)}/kg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+            Text("hasta ${pesosRedondo(precioJusto(p, r.actual.frec))}/kg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+            Text("mayoreo ${pesos(r.actual.frec)}", style = MaterialTheme.typography.labelMedium)
             Text("${porcentaje(r.vsPromedio)} contra su promedio", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
     }
@@ -331,13 +358,26 @@ private fun FilaProducto(
         headlineContent = { Text(p.nombreVisible, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             val calidad = if (p.calidad.isBlank() || p.calidad == "Primera") "" else " · ${p.calidad}"
-            Text("${categoriaVisible(p)}$calidad")
+            Column {
+                Text("${categoriaVisible(p)}$calidad")
+                // Mayoreo y su cambio: dato secundario (TalkBack lo lee junto al precio, a la derecha).
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clearAndSetSemantics {}) {
+                    Text("mayoreo ${pesos(r.actual.frec)} ", style = MaterialTheme.typography.labelMedium)
+                    Cambio(r.cambioSemanal)
+                }
+            }
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("${pesos(r.actual.frec)}/kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Cambio(r.cambioSemanal)
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = "precio justo hasta ${pesosRedondo(precioJusto(p, r.actual.frec))} el kilo, mayoreo ${pesos(r.actual.frec)}" +
+                            (r.cambioSemanal?.let { ", " + cambioHablado(it, "contra la semana pasada") } ?: "")
+                    },
+                ) {
+                    Text("hasta", style = MaterialTheme.typography.labelMedium)
+                    Text("${pesosRedondo(precioJusto(p, r.actual.frec))}/kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
                 IconButton(onClick = onAgregar) {
                     if (enMandado) {

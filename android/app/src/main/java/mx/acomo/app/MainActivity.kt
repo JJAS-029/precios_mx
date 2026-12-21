@@ -165,6 +165,7 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
     }
     fun irA(p: Pestana) { pila.clear(); pestana = p }
     val arriba = pila.lastOrNull()
+    var gasEnMapa by remember { mutableStateOf(false) }
 
     BackHandler(enabled = pila.isNotEmpty() || pestana != Pestana.PRECIOS) {
         if (pila.isNotEmpty()) pila.removeAt(pila.lastIndex) else pestana = Pestana.PRECIOS
@@ -192,7 +193,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
             bottomBar = {
                 if (arriba == null) {
                     Column {
-                        BannerAnuncio(estado.plus)
+                        // Sin anuncio bajo el mapa de gasolina: quedaba pegado a la tarjeta y a sus botones.
+                        if (!(pestana == Pestana.GASOLINA && gasEnMapa)) BannerAnuncio(estado.plus)
                         NavigationBar {
                             Pestana.entries.forEach { p ->
                                 val elegida = p == pestana
@@ -325,7 +327,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                                 mercado = mercado,
                                 favoritas = estado.gasolinerasFavoritas,
                                 onFavorita = vm::cambiarGasolineraFavorita,
-                                onCargar = { vm.cargarGasolina() },
+                                onCargar = { vm.cargarGasolina(forzar = estado.errorGasolina != null) },
+                                onVistaMapa = { gasEnMapa = it },
                             )
                         }
                     }
