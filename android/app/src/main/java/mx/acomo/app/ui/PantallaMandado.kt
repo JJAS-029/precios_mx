@@ -58,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -117,7 +118,10 @@ fun PantallaMandado(
     var porCargar by remember { mutableStateOf<ListaGuardada?>(null) }
     var porBorrar by remember { mutableStateOf<String?>(null) }
 
-    val cargar = { l: ListaGuardada -> if (articulos.isEmpty()) onCargarLista(l) else porCargar = l }
+    // Última lista usada: al guardar de nuevo se propone su nombre (para reemplazarla sin reescribirlo).
+    var ultimaUsada by rememberSaveable { mutableStateOf<String?>(null) }
+    val usar = { l: ListaGuardada -> onCargarLista(l); ultimaUsada = l.nombre }
+    val cargar = { l: ListaGuardada -> if (articulos.isEmpty()) usar(l) else porCargar = l }
     // Cambiar cantidad; si el artículo se quita, se ofrece deshacer.
     val cambiar = { nuevo: ArticuloMandado ->
         val posicion = articulos.indexOfFirst { it.productoId == nuevo.productoId }
@@ -213,7 +217,12 @@ fun PantallaMandado(
         )
     }
     if (guardando) {
-        var nombre by remember { mutableStateOf(if (listas.isEmpty()) "Mandado de la semana" else "") }
+        var nombre by remember {
+            mutableStateOf(
+                ultimaUsada?.takeIf { u -> listas.any { it.nombre == u } }
+                    ?: if (listas.isEmpty()) "Mandado de la semana" else "",
+            )
+        }
         val repetida = listas.any { it.nombre.equals(nombre.trim(), ignoreCase = true) }
         AlertDialog(
             onDismissRequest = { guardando = false },
@@ -246,7 +255,7 @@ fun PantallaMandado(
             onDismissRequest = { porCargar = null },
             title = { Text("¿Usar \"${l.nombre}\"?") },
             text = { Text("Se reemplaza el mandado actual por esta lista (${l.articulos.size} productos).") },
-            confirmButton = { TextButton(onClick = { onCargarLista(l); porCargar = null }) { Text("Usar lista") } },
+            confirmButton = { TextButton(onClick = { usar(l); porCargar = null }) { Text("Usar lista") } },
             dismissButton = { TextButton(onClick = { porCargar = null }) { Text("Cancelar") } },
         )
     }
@@ -338,7 +347,8 @@ private fun FilaMandado(l: LineaMandado, onCambiar: (ArticuloMandado) -> Unit, o
     // Con letra grande la cantidad va abajo, a todo el ancho: a la derecha dejaba sin lugar al nombre.
     val grande = LocalDensity.current.fontScale >= 1.3f
     Column(Modifier.fillMaxWidth()) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    // Arriba (no al centro): el selector es más alto por "Cambiar a kilos" y el nombre quedaba desalineado.
+    Row(verticalAlignment = Alignment.Top) {
     // Solo el producto abre el detalle; la cantidad queda aparte (TalkBack la anuncia sola al cambiarla).
     Row(
         Modifier.weight(1f)

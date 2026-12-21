@@ -1,6 +1,8 @@
 package mx.acomo.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,11 +93,13 @@ internal fun FilaEnlace(titulo: String, detalle: String, url: String) {
             Text(titulo, style = MaterialTheme.typography.bodyLarge)
             Text(detalle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         }
+        // Separado del texto: con títulos largos casi lo tocaba.
+        Spacer(Modifier.width(12.dp))
         Icon(
             Icons.AutoMirrored.Filled.OpenInNew,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(24.dp),
         )
     }
 }

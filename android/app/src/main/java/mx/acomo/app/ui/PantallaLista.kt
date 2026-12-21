@@ -130,9 +130,25 @@ fun PantallaLista(
     onAgregarMandado: (Producto) -> Unit,
     onQuitarMandado: (Producto) -> Unit,
     onRestaurarMandado: (ArticuloMandado, Int) -> Unit,
+    /** Al llegar desde "Agregar productos" del mandado. */
+    enfocarBusqueda: Boolean = false,
+    onBusquedaEnfocada: () -> Unit = {},
 ) {
     var busqueda by rememberSaveable { mutableStateOf("") }
     var filtro by rememberSaveable { mutableStateOf(Filtro.TODOS) }
+    // Desde Mandado ("Agregar productos"): búsqueda limpia y el teclado listo para escribir.
+    val focoBusqueda = remember { androidx.compose.ui.focus.FocusRequester() }
+    val tecladoLista = LocalSoftwareKeyboardController.current
+    LaunchedEffect(enfocarBusqueda) {
+        if (enfocarBusqueda) {
+            busqueda = ""
+            filtro = Filtro.TODOS
+            kotlinx.coroutines.delay(250)
+            runCatching { focoBusqueda.requestFocus() }
+            tecladoLista?.show()
+            onBusquedaEnfocada()
+        }
+    }
     var menu by remember { mutableStateOf(false) }
     val teclado = LocalSoftwareKeyboardController.current
     val avisos = LocalAvisos.current
@@ -248,6 +264,7 @@ fun PantallaLista(
                     },
                     texto = "Buscar: jitomate, limón…",
                     descripcion = "Buscar producto",
+                    foco = focoBusqueda,
                     modifier = Modifier.padding(16.dp, 4.dp, 16.dp, 4.dp),
                 )
                 // Si hay más filtros a la derecha (Huevo, Pollo), el borde se desvanece: se nota que hay más.

@@ -155,6 +155,9 @@ fun PantallaDetalle(
     /** ¿Tiene aviso de bajada? */
     seguido: Boolean,
     onSeguir: (Boolean) -> Unit,
+    /** "Avisarme cuando bajen" de Ajustes: si está apagado, ningún producto avisa. */
+    avisosActivos: Boolean = true,
+    onActivarAvisos: () -> Unit = {},
     favorito: Boolean,
     onFavorito: () -> Unit,
     /** Índice de temporada (12 meses) o null si no hay suficiente historia. */
@@ -224,7 +227,7 @@ fun PantallaDetalle(
             // Si está caro y hay algo mejor, eso va antes que el mandado: es lo que cambia la compra.
             val caro = convieneCambiar(r, alternativas)
             if (caro) TarjetaAlternativas(producto, r, alternativas, onAbrirProducto)
-            TarjetaCompra(producto, enMandado, onPonerEnMandado, onAbrirMandado, seguido, onSeguir)
+            TarjetaCompra(producto, enMandado, onPonerEnMandado, onAbrirMandado, seguido, onSeguir, avisosActivos, onActivarAvisos)
             if (!caro) TarjetaAlternativas(producto, r, alternativas, onAbrirProducto)
 
             // ----- análisis, plegado para no estorbar
@@ -667,6 +670,9 @@ private fun TarjetaCompra(
     onAbrirMandado: () -> Unit,
     seguido: Boolean,
     onSeguir: (Boolean) -> Unit,
+    /** "Avisarme cuando bajen" de Ajustes: si está apagado, ningún producto avisa. */
+    avisosActivos: Boolean = true,
+    onActivarAvisos: () -> Unit = {},
 ) {
     val contexto = androidx.compose.ui.platform.LocalContext.current
     var permiso by remember { mutableStateOf(AvisosPrecios.permisoConcedido(contexto)) }
@@ -733,7 +739,26 @@ private fun TarjetaCompra(
                 }
             },
         )
-        if (seguido && !permiso && mostrarNegado) {
+        if (seguido && !avisosActivos) {
+            // Apagado en Ajustes: el interruptor de aquí se ve encendido, pero no llegaría nada.
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(
+                        "Los avisos de bajada están apagados en Ajustes; no te llegará este aviso.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    Button(onClick = onActivarAvisos, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 8.dp)) {
+                        Text("Encender avisos")
+                    }
+                }
+            }
+        } else if (seguido && !permiso && mostrarNegado) {
             // Mismo recuadro que en Ajustes para la misma situación.
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer,

@@ -309,7 +309,8 @@ private fun Titulo(texto: String) {
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
+        // Mismo espacio que los encabezados de sección del resto de la app.
+        modifier = Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() },
     )
 }
 

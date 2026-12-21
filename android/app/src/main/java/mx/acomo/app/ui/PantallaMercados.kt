@@ -120,13 +120,22 @@ fun PantallaMercados(
         }
     }
 
+    // Si Android ya no vuelve a preguntar, el botón abre los ajustes de la app (si no, no pasaba nada).
+    var bloqueada by remember { mutableStateOf(false) }
     val pedirPermiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) ubicar() else aviso = "Sin permiso de ubicación. Puedes buscar tu ciudad o estado."
+        if (ok) { bloqueada = false; ubicar() } else {
+            bloqueada = ubicacionBloqueada(contexto)
+            aviso = "Sin permiso de ubicación. Puedes buscar tu ciudad o estado" +
+                if (bloqueada) ", o permitirla en los ajustes del teléfono." else "."
+        }
     }
 
     val usarUbicacion = {
-        if (tienePermisoUbicacion(contexto)) ubicar()
-        else pedirPermiso.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        when {
+            tienePermisoUbicacion(contexto) -> ubicar()
+            bloqueada -> abrirAjustesApp(contexto)
+            else -> pedirPermiso.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
     }
 
     Scaffold(
@@ -207,7 +216,7 @@ fun PantallaMercados(
                 ) {
                     Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (buscando) "Buscando tu ubicación…" else "Usar mi ubicación")
+                    Text(if (buscando) "Buscando tu ubicación…" else if (bloqueada) "Permitir ubicación (ajustes)" else "Usar mi ubicación")
                 }
                 Text(
                     aviso ?: "Tu ubicación solo se usa en tu teléfono para ordenar las centrales por cercanía.",
@@ -226,8 +235,20 @@ fun PantallaMercados(
                     modifier = Modifier.padding(16.dp, 8.dp),
                 )
             }
+            // Al buscar, TalkBack dice cuántas coinciden.
+            if (busqueda.isNotBlank() && ordenados.isNotEmpty()) {
+                item(key = "conteo") {
+                    Text(
+                        if (ordenados.size == 1) "1 central" else "${ordenados.size} centrales",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
             if (lat != null && busqueda.isBlank()) {
-                item { EncabezadoSeccion("Más cercanos a ti", Modifier.padding(top = 0.dp)) }
+                // Se anuncia al terminar de ubicar: la lista cambió de orden.
+                item { EncabezadoSeccion("Más cercanos a ti", Modifier.padding(top = 0.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
             } else if (actual != null && busqueda.isBlank()) {
                 // La central elegida arriba, sin tener que buscarla en la lista por estado.
                 item(key = "actual") {
@@ -326,7 +347,7 @@ private fun FilaMercado(m: Mercado, km: Double?, elegido: Boolean, onClick: () -
         },
         modifier = Modifier.selectable(selected = elegido, role = Role.RadioButton, onClick = onClick),
     )
-    HorizontalDivider()
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
 }
 
 private fun formatoKm(km: Double): String = when {

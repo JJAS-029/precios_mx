@@ -2,6 +2,10 @@ package mx.acomo.app.ui
 
 import androidx.compose.foundation.layout.Row
 
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 
 import androidx.compose.material3.ListItemDefaults
@@ -87,8 +91,11 @@ fun PantallaMisPrecios(
                 navigationIcon = { BotonVolver(onVolver) },
                 actions = {
                     if (registros.isNotEmpty()) {
+                        // Con el sobre se entiende que abre el correo (antes solo decía "Enviar").
                         TextButton(onClick = { enviarTabla(contexto, registrosCsv(registros, mercados)) }) {
-                            Text("Enviar", Modifier.clearAndSetSemantics { contentDescription = "Enviar mis precios" })
+                            Icon(Icons.Outlined.Email, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Enviar", Modifier.clearAndSetSemantics { contentDescription = "Enviar mis precios por correo" })
                         }
                     }
                 },
@@ -186,7 +193,7 @@ private fun Resumen(registros: List<RegistroPrecio>, categorias: Map<String, Str
                 },
             )
             Text(
-                "Con \"Enviar\" (arriba) nos mandas estos precios por correo (a ${CORREO_APP}). Nos ayudan a ajustar el " +
+                "Con \"Enviar\" (arriba) se abre tu correo para mandarnos estos precios (a ${CORREO_APP}). Nos ayudan a ajustar el " +
                     "semáforo con precios reales. No se envía nada más.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -69,7 +69,7 @@ permite la metodología, así que no hay ronda 6: lo que queda pendiente se list
 
 - **ux-1, ui-6 (la portada entierra "Todos los productos"; quitar `minLines = 2`)**: la portada con secciones fue una decisión de la ronda 2; el buscador fijo y los chips llevan directo a la lista. `minLines = 2` alinea los precios entre tarjetas vecinas del carrusel. Sí se quitó la explicación repetida.
 - **ux-3 (cambiar de zona desde Gasolina, "Buscar en esta zona")**: es una función nueva, no un problema de uso; hoy se cambia con "Usar mi ubicación" o la central. Queda como idea.
-- **ux-5 (carrito en tarjetas del carrusel, prellenar nombre de lista)**: funciones nuevas; las tarjetas abren el detalle, que tiene "Agregar al mandado".
+- **ux-5 (a) (carrito en las tarjetas del carrusel)**: función nueva; las tarjetas abren el detalle, que tiene "Agregar al mandado". Las partes (b) y (c) sí se corrigieron (abajo).
 - **ux-7 (Mis precios fuera del menú)**: decisión de la ronda 2 (se queda en el menú); se mitigó mostrando el último precio anotado en Detalle.
 - **ux-10 (pila de navegación, orden de tarjetas en Detalle)**: "Ver mandado" cambia de pestaña, y las pestañas tienen su propia pila. La tarjeta de alternativas sube solo cuando el producto está caro, a propósito.
 - **ux-12 (hoja inferior para "Ver todos los estados")**: la lista es la alternativa accesible al mapa; en una hoja inferior se pierde la relación con el mapa de arriba.
@@ -80,6 +80,21 @@ permite la metodología, así que no hay ronda 6: lo que queda pendiente se list
 - **ui-11 (peso del título de barra; `Titulo` de Ajustes)**: "¿A cómo?" en negrita es la marca; el resto son títulos de pantalla.
 - **usab-12 ("Datos abiertos", "venta al menudeo")**: son nombres de las fuentes oficiales y de su atribución.
 - **usab-11 (Deshacer al cambiar de central)**: se volvió a la central actual sin recargar; cambiar otra vez es un toque desde la tarjeta de central.
+
+## Corregidos en un segundo paso (también v0.6.5)
+
+Al revisar el informe se vio que estos hallazgos no estaban corregidos ni rebatidos:
+
+- ux-5 (b): "Agregar productos" en Mandado abre Precios con la búsqueda vacía y el teclado listo.
+- ux-5 (c): al guardar una lista otra vez, se propone el nombre de la última lista usada (para reemplazarla).
+- ux-4 (2.ª parte): en Detalle, si el producto tiene aviso pero "Avisarme cuando bajen" está apagado en Ajustes, se dice y hay un botón "Encender avisos".
+- a11y-7 (d): al buscar centrales, TalkBack dice cuántas hay; "Más cercanos a ti" se anuncia al ordenar por ubicación.
+- ux-2 (Elegir central): mismo arreglo del permiso de ubicación bloqueado que en Gasolina.
+- usab-12: "Enviar" en Mis precios lleva icono de sobre y se lee "Enviar mis precios por correo"; la explicación dice que se abre el correo.
+- ui-10 (b): icono de enlace de 24 dp y separado del texto.
+- ui-8 (c): divisor de Elegir central con el mismo margen de 16 dp que las demás listas (Precios no usa divisores: son filas de lista con su propio espacio).
+- ui-11 (c): los encabezados de Ajustes con el mismo espacio que `EncabezadoSeccion`.
+- ui-10 (c): en Mandado, el nombre se alinea arriba con el selector de cantidad.
 
 ## DECIDIR
 

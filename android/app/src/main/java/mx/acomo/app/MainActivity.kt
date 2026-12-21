@@ -144,6 +144,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
     val pila = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
         mutableStateListOf<String>()
     }
+    // "Agregar productos" del mandado: Precios abre con el buscador listo.
+    var enfocarBusqueda by remember { mutableStateOf(false) }
     // Conserva búsqueda y posición de cada pestaña mientras hay pantallas encima.
     val guardado = rememberSaveableStateHolder()
     val avisosHost = remember { SnackbarHostState() }
@@ -268,6 +270,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                                 onAbrirMandado = { irA(Pestana.MANDADO) },
                                 seguido = producto.id in estado.seguidos,
                                 onSeguir = { vm.seguir(producto, it) },
+                                avisosActivos = estado.avisos,
+                                onActivarAvisos = { vm.cambiarAvisos(true) },
                                 favorito = producto.id in estado.favoritos,
                                 onFavorito = { vm.cambiarFavorito(producto) },
                                 temporada = estado.temporada?.indice(producto.id),
@@ -326,6 +330,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                         when (pestana) {
                             Pestana.PRECIOS -> PantallaLista(
                                 estado = estado,
+                                enfocarBusqueda = enfocarBusqueda,
+                                onBusquedaEnfocada = { enfocarBusqueda = false },
                                 onCambiarMercado = { abrir("mercados") },
                                 onActualizar = vm::actualizar,
                                 onAbrirProducto = { abrir(DETALLE + it) },
@@ -348,7 +354,7 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                                 onGuardarLista = vm::guardarLista,
                                 onCargarLista = vm::cargarLista,
                                 onBorrarLista = vm::borrarLista,
-                                onAgregarProductos = { irA(Pestana.PRECIOS) },
+                                onAgregarProductos = { enfocarBusqueda = true; irA(Pestana.PRECIOS) },
                             )
                             Pestana.GASOLINA -> PantallaGasolina(
                                 datos = estado.gasolina,

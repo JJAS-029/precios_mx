@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -91,6 +92,7 @@ fun CampoBusqueda(
     texto: String,
     descripcion: String,
     modifier: Modifier = Modifier,
+    foco: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
     val teclado = LocalSoftwareKeyboardController.current
     OutlinedTextField(
@@ -112,7 +114,9 @@ fun CampoBusqueda(
         ),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { teclado?.hide() }),
-        modifier = modifier.fillMaxWidth().semantics { contentDescription = descripcion },
+        modifier = modifier.fillMaxWidth()
+            .then(if (foco != null) Modifier.focusRequester(foco) else Modifier)
+            .semantics { contentDescription = descripcion },
     )
 }
 
