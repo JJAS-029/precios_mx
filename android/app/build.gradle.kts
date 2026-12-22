@@ -64,6 +64,19 @@ android {
                 "proguard-rules.pro",
             )
         }
+        // Igual que la de Play (R8 y optimizaciones) pero firmada con la llave de desarrollo y con otro paquete:
+        // se instala junto a la de desarrollo para probar la versión optimizada sin borrar datos.
+        // ./gradlew assembleRevision
+        create("revision") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".revision"
+            versionNameSuffix = "-revision"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            // Anuncios de prueba: tocar anuncios reales propios viola las reglas de AdMob.
+            manifestPlaceholders["admobAppId"] = admobAppIdPrueba
+            buildConfigField("String", "ADMOB_BANNER", "\"$admobBannerPrueba\"")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

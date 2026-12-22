@@ -13,8 +13,13 @@
 cd android
 gradlew bundleRelease     # -> app/build/outputs/bundle/release/app-release.aab (esto se sube a Play)
 gradlew assembleRelease   # -> APK firmado para probar en un teléfono
+gradlew assembleRevision  # -> igual que la de Play (R8), firmada con la llave de desarrollo y con paquete
+                          #    mx.acomo.app.revision: se instala junto a la de desarrollo sin borrar datos
 ```
-Antes de cada versión nueva, subir `versionCode` (y `versionName`) en `app/build.gradle.kts`.
+Antes de cada versión nueva, subir `versionCode` (y `versionName`) en `app/build.gradle.kts`, y probar la
+de revisión en el emulador (R8 puede romper lo que se guarda, el mapa, los avisos o el widget).
+Si Gradle falla con "jlink executable … does not exist", está usando el Java de la extensión de VS Code:
+`gradlew --no-daemon -Dorg.gradle.java.home="C:/Program Files/Android/Android Studio1/jbr" bundleRelease`.
 
 ## 3. AdMob (ya está lista)
 * App "¿A cómo?" en la cuenta de AdMob, con su bloque Banner. Los IDs están en
@@ -52,7 +57,8 @@ gubernamentales ni decía que la app no representa a ninguna entidad pública; e
 > • Mapa de precios por estado y por central, y gráfica de 1 mes a 1 año.
 > • Mi mandado: arma tu lista (por kilo o por pieza), calcula cuánto vas a gastar y compártela.
 > • Favoritos y avisos cuando baja un producto que sigues.
-> • Gasolina: las gasolineras más baratas cerca de ti (Magna, Premium y Diésel).
+> • Gasolina: las gasolineras más baratas cerca de ti (Magna, Premium y Diésel), y un aviso cuando baja en tus gasolineras favoritas.
+> • Widget para tu pantalla de inicio: lo justo por kilo de tus productos, sin abrir la app.
 > • Funciona sin internet con los últimos precios descargados. Modo oscuro.
 >
 > FUENTES OFICIALES
@@ -91,7 +97,12 @@ gubernamentales ni decía que la app no representa a ninguna entidad pública; e
   * En los cuatro tipos (ubicación aproximada, interacciones, fallas/diagnóstico e IDs): no efímero,
     obligatorio, finalidades Publicidad, Estadísticas y Prevención de fraudes.
   * Cuentas: "Mi app no permite que los usuarios creen cuentas".
-  * Los productos seguidos para avisos se quedan en el teléfono: no cuentan como datos recopilados.
+  * Los productos seguidos para avisos se quedan en el teléfono: no cuentan como datos recopilados. Lo mismo
+    las gasolineras favoritas y sus precios de referencia para el aviso de gasolina, y el widget.
+  * "Enviar" en Mis precios: la app no transmite nada; abre la app de correo y la persona decide mandarlo.
+    Por eso no se declara en el formulario, pero sí está explicado en el aviso de privacidad
+    ("Si nos mandas tus precios"). Si algún día la app lo enviara por su cuenta, habría que declarar
+    "Actividad en apps → Otro contenido generado por el usuario" y el correo.
   * Datos cifrados en tránsito: **Sí**. Opción para borrar datos: no aplica (no hay cuenta).
 * **Países:** empezar solo con **México** (evita el formulario de consentimiento europeo, GDPR).
 * **ID de publicidad:** declarar que la app lo usa (AdMob agrega el permiso `AD_ID`).

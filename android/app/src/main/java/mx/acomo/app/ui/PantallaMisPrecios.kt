@@ -187,7 +187,8 @@ private fun Resumen(registros: List<RegistroPrecio>, categorias: Map<String, Str
             Text(
                 // Con un solo precio no se habla de "promedio".
                 if (registros.size == 1) {
-                    (if (justos == 1) "Fue un precio justo" else "No fue un precio justo") + ": ${contraJusto(promedio)}."
+                    // "Fue un precio justo: dentro de lo justo" se repetía: si fue justo basta con decirlo.
+                    if (justos == 1) "Fue un precio justo." else "No fue un precio justo: ${contraJusto(promedio)}."
                 } else {
                     "$justos de ${registros.size} fueron precios justos. En promedio, ${contraJusto(promedio)}."
                 },
