@@ -80,15 +80,16 @@ calibrar el ×1.5 por producto (falta confirmar el formato de sus datos abiertos
   historia de esa central. Con solo la regla nacional (4×) se quitaban 1,337 semanas, casi todas precios
   regionales reales o en otra unidad (nopal, rábano, cilantro); con la doble regla se quitan 12 (uva a $15 en
   Aguascalientes, limón a $2 en Oxkutzcab, elote a $49 en 172…).
-- Pendiente: algunas centrales reportan de forma constante en otra unidad (nopal en Iztapalapa ≈ $1–2, por
-  pieza; betabel en la 110 a $120–180, por caja; aguacate pagua en la 40 ≈ $7). No son picos, así que el
-  filtro no los toca; hace falta revisar la columna de presentación del SNIIM por central.
-- Una central que falla ya no tumba la corrida; si fallan más de 3 (o más del 10 %), o el SNIIM no devuelve
-  ninguna fila, la corrida falla sin publicar.
-- Centrales sin datos en 8 semanas salen del índice (Oxkutzcab).
-- `recolector/validar.py` corre antes de publicar (centrales ≥ 35, gasolineras ≥ 12,000, caída < 20 %
-  contra lo publicado, frescura); la corrida diaria de gasolina también vigila que el SNIIM no se quede atrás.
-  Si algo falla, el workflow abre un issue "Falló la actualización…" (uno solo mientras siga abierto).
+- Unidad (app 0.6.8): aun pidiendo "kilogramo calculado", el SNIIM da el precio de UNA pieza para lo que se
+  vende por ciento, docena, pieza o caja de N piezas (≈ 9 % de los productos-central: nopal, lechuga,
+  coliflor, col, elote, piña, coco, caña…). El recolector lee la columna "Presentación" y guarda la unidad
+  (`"u": "pz"` por semana, `"unidad"` por producto, `unidades` en el índice); los atípicos se comparan solo
+  dentro de la misma unidad. La app muestra "/pza", compara entre centrales solo en la misma unidad, el
+  mandado cuenta piezas y "¿Cuánto te cobran?" usa la pieza como base (convierte a kilo con un peso aproximado).
+- Datos dudosos: si el último precio de una central está a más de 4× (o menos de 1/4) de la mediana nacional
+  en la misma unidad, se marca `"dudoso": true` (12 casos al 21 dic: betabel a $180/kg en León, hierbas de Tepic
+  por "rollo de 5 kg" a $6.80, zarzamora en Morelia…). La app no da cifra de precio justo ni semáforo, muestra
+  "Dato dudoso" y lo deja fuera del widget, el mandado, los avisos y las sugerencias.
 
 **App**
 - "Contra la semana pasada" solo si el dato anterior es de la semana anterior; "lo normal" usa las semanas

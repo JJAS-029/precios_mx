@@ -126,8 +126,8 @@ class IdeasTest {
         val p = presupuesto(listOf(ArticuloMandado("nopal", "Nopal grande", 0.8, piezas = 10)), listOf(nopal))
         assertEquals(20.0, p.lineas[0].subtotalMayoreo!!, 1e-9)
         assertTrue(mandadoTexto(p, "Iztapalapa").contains("/pza"))
-        // Comprado por kilo: se pasa a piezas con el peso aproximado (80 g): 0.8 kg = 10 piezas.
-        val porKilo = presupuesto(listOf(ArticuloMandado("nopal", "Nopal grande", 0.8)), listOf(nopal))
+        // Comprado por kilo: se pasa a piezas con el peso aproximado (100 g): 1 kg = 10 piezas.
+        val porKilo = presupuesto(listOf(ArticuloMandado("nopal", "Nopal grande", 1.0)), listOf(nopal))
         assertEquals(20.0, porKilo.lineas[0].subtotalMayoreo!!, 1e-9)
 
         // Un precio dudoso no entra al widget ni al mandado.

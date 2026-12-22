@@ -353,25 +353,28 @@ private fun TarjetaPrecio(
             }
         }
         Spacer(Modifier.height(12.dp))
-        // Precio justo en el puesto: lo que la persona necesita en el mercado.
-        Column(Modifier.semantics(mergeDescendants = true) {}) {
-            Text(if (producto.dudoso) "Con este dato (dudoso), sería" else "En mercado o tianguis, un precio justo es", style = MaterialTheme.typography.labelLarge)
-            val justo = "hasta ${pesosRedondo(referencia)}${producto.sufijo}"
-            Text(
-                justo, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black,
-                modifier = Modifier.leerComo(hablado(justo)),
-            )
+        // Precio justo en el puesto: lo que la persona necesita en el mercado. Con un dato dudoso no se da
+        // una cifra de "precio justo" (se vería como recomendación); solo el mayoreo y el aviso de abajo.
+        if (!producto.dudoso) {
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Text("En mercado o tianguis, un precio justo es", style = MaterialTheme.typography.labelLarge)
+                val justo = "hasta ${pesosRedondo(referencia)}${producto.sufijo}"
+                Text(
+                    justo, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black,
+                    modifier = Modifier.leerComo(hablado(justo)),
+                )
+            }
+            TextButton(
+                onClick = { explicar = true },
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
+            ) {
+                Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("¿Cómo se calcula?")
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.25f))
         }
-        TextButton(
-            onClick = { explicar = true },
-            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
-        ) {
-            Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("¿Cómo se calcula?")
-        }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.25f))
         Text("Mayoreo en la central, semana del ${etiquetaSemana(semana)}", style = MaterialTheme.typography.labelLarge)
         // FlowRow: con letra grande o precios de 3 cifras, la píldora baja a otra línea en vez de encimarse.
         FlowRow(
@@ -465,7 +468,7 @@ private fun TarjetaSemaforo(
         else -> peso?.let { u.kg / it }
     }
     // Unidad en que cobran: en el tianguis es común "a tanto el medio" o "el cuarto".
-    var unidad by rememberSaveable(producto.id) { mutableStateOf(baseUnidad) }
+    var unidad by rememberSaveable(producto.id, producto.unidad) { mutableStateOf(baseUnidad) }
     // Pasa por el peso aproximado de una pieza: se dice cuánto se supuso.
     val conPeso = unidad != baseUnidad && (producto.porPieza || unidad == UnidadCobro.PIEZA)
     var texto by rememberSaveable(producto.id) { mutableStateOf("") }

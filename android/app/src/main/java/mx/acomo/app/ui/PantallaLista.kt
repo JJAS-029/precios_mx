@@ -312,7 +312,7 @@ fun PantallaLista(
                         )
                         // Qué es "hasta", desde arriba: las tarjetas de abajo ya lo usan.
                         if (portada) Text(
-                            "\"Hasta\" es lo justo por kilo en mercado o tianguis; el mayoreo es lo que se paga en la central.",
+                            "\"Hasta\" es lo justo por kilo (o por pieza) en mercado o tianguis; el mayoreo es lo que se paga en la central.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp),
@@ -390,7 +390,7 @@ fun PantallaLista(
                         }
                     }
                 }
-                item { FuenteSniim("Precios de mayoreo por kilo.", Modifier.padding(16.dp)) }
+                item { FuenteSniim("Precios de mayoreo por kilo (o por pieza, si así los reporta la central).", Modifier.padding(16.dp)) }
             }
           }
         }

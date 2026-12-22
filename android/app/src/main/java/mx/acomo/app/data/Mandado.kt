@@ -36,7 +36,7 @@ fun pesoPieza(nombre: String): Double? = PESO_PIEZA[normalizar(nombre).substring
  * N piezas) aunque se suela comprar por kilo. Solo para convertir; no hace que se agregue por pieza.
  */
 private val PESO_REFERENCIA = mapOf(
-    "nopal" to 0.08, "naranja" to 0.2, "toronja" to 0.35, "mandarina" to 0.12, "limon" to 0.05, "cana" to 1.0,
+    "nopal" to 0.1, "naranja" to 0.2, "toronja" to 0.35, "mandarina" to 0.12, "limon" to 0.05, "cana" to 1.0,
 )
 
 fun pesoPiezaAprox(nombre: String): Double? =
