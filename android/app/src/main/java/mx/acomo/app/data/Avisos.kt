@@ -37,7 +37,7 @@ data class Bajada(val producto: Producto, val resumen: Resumen) {
  */
 fun bajadas(seguidos: Set<String>, productos: List<Producto>, semana: String): List<Bajada> =
     productos.asSequence()
-        .filter { it.id in seguidos }
+        .filter { it.id in seguidos && !it.dudoso }
         .mapNotNull { p ->
             p.resumen()
                 ?.takeIf { it.actual.semana == semana }
@@ -49,7 +49,7 @@ fun bajadas(seguidos: Set<String>, productos: List<Producto>, semana: String): L
 
 /** Título y líneas de la notificación. */
 fun textoAviso(b: List<Bajada>, ciudad: String): Pair<String, List<String>> {
-    val lineas = b.map { "${it.producto.nombreVisible}: ${pesos(it.resumen.actual.frec)}/kg (${it.motivo})" }
+    val lineas = b.map { "${it.producto.nombreVisible}: ${pesos(it.resumen.actual.frec)}${it.producto.sufijo} (${it.motivo})" }
     val donde = if (ciudad.isBlank()) "" else " en $ciudad"
     val titulo = if (b.size == 1) {
         "Bajó ${b[0].producto.nombreVisible.lowercase()}$donde"

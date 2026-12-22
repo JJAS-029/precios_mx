@@ -88,6 +88,10 @@ import mx.acomo.app.data.masKg
 import mx.acomo.app.data.menosKg
 import mx.acomo.app.data.nombreVisible
 import mx.acomo.app.data.pesoPieza
+import mx.acomo.app.data.pesoPiezaAprox
+import mx.acomo.app.data.porPieza
+import mx.acomo.app.data.sufijo
+import mx.acomo.app.data.elUnidad
 import mx.acomo.app.data.pesosRedondo
 import mx.acomo.app.data.presupuesto
 import kotlin.math.roundToInt
@@ -371,15 +375,17 @@ private fun FilaMandado(l: LineaMandado, onCambiar: (ArticuloMandado) -> Unit, o
                 fontWeight = FontWeight.Bold,
                 color = if (l.subtotalEstimado == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
-            // Si no es 1 kg, también por kilo: los letreros del tianguis están por kilo.
-            val kg = l.articulo.kg
-            val porKilo = l.subtotalEstimado?.takeIf { kg > 0 && (kg != 1.0 || l.articulo.piezas != null) }?.let { it / kg }
-            if (porKilo != null) {
+            // Si no es 1 kg (o 1 pieza), también el precio unitario: los letreros del tianguis están por kilo o pieza.
+            val unidades = l.unidadesPrecio
+            val porUnidad = l.justo?.takeIf {
+                l.subtotalEstimado != null && unidades != null && (unidades != 1.0 || (!l.porPieza && l.articulo.piezas != null))
+            }
+            if (porUnidad != null && l.producto != null) {
                 Text(
-                    "${pesosRedondo(porKilo)}/kg",
+                    "${pesosRedondo(porUnidad)}${l.producto.sufijo}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.leerComo("${pesosRedondo(porKilo)} el kilo"),
+                    modifier = Modifier.leerComo("${pesosRedondo(porUnidad)} ${l.producto.elUnidad}"),
                 )
             }
         }
@@ -453,7 +459,9 @@ fun SelectorCantidad(a: ArticuloMandado, onCambiar: (ArticuloMandado) -> Unit) {
 
 /** Artículo nuevo para el mandado: por pieza si el producto se suele comprar así, si no 1 kg. */
 fun articuloNuevo(producto: Producto): ArticuloMandado =
-    pesoPieza(producto.nombre)?.let { articuloPorPiezas(producto.id, producto.nombreVisible, 1, it) }
+    // Si el SNIIM lo da por pieza, se agrega por pieza aunque no se sepa bien cuánto pesa.
+    (pesoPieza(producto.nombre) ?: (pesoPiezaAprox(producto.nombre) ?: 0.25).takeIf { producto.porPieza })
+        ?.let { articuloPorPiezas(producto.id, producto.nombreVisible, 1, it) }
         ?: ArticuloMandado(producto.id, producto.nombreVisible, if (seCompraPoco(producto)) 0.25 else 1.0)
 
 /** Ajo, chiles y chiles secos se compran por gramos: empiezan en un cuarto de kilo. */

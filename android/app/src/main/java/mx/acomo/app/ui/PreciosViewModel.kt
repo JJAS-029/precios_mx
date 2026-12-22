@@ -242,6 +242,7 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
             mercado = estado.mercado.orEmpty(),
             lugar = lugar.trim(),
             semaforo = evaluarPrecio(precio, mayoreo, producto.categoria).semaforo,
+            unidad = producto.unidad,
         )
         almacen.ultimoLugar = lugar.trim()
         val nuevos = estado.registros + registro

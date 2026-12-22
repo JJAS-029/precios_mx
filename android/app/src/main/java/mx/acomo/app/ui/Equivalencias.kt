@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import mx.acomo.app.data.elUnidad
+import mx.acomo.app.data.sufijo
 import mx.acomo.app.data.Alternativa
 import mx.acomo.app.data.Producto
 import mx.acomo.app.data.Resumen
@@ -107,9 +109,9 @@ private fun FilaAlternativa(p: Producto, r: Resumen, motivo: String, onClick: ()
         val grande = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
         val precio: @Composable () -> Unit = {
             Text(
-                "hasta ${precioJustoTexto(p, r.actual.frec)}/kg",
+                "hasta ${precioJustoTexto(p, r.actual.frec)}${p.sufijo}",
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.leerComo("precio justo hasta ${precioJustoTexto(p, r.actual.frec)} el kilo"),
+                modifier = Modifier.leerComo("precio justo hasta ${precioJustoTexto(p, r.actual.frec)} ${p.elUnidad}"),
             )
         }
         Column(Modifier.weight(1f)) {
@@ -147,8 +149,8 @@ fun SeccionCambios(sugerencias: List<SugerenciaCambio>, onAbrir: (String) -> Uni
                         .clickable(onClickLabel = "Ver ${alt.producto.nombreVisible}") { onAbrir(alt.producto.id) }
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                         .clearAndSetSemantics {
-                            contentDescription = "${s.caro.nombreVisible} está caro, hasta ${precioJustoTexto(s.caro, s.resumenCaro.actual.frec)} el kilo. " +
-                                "Mejor ${alt.producto.nombreVisible}, hasta ${precioJustoTexto(alt.producto, alt.resumen.actual.frec)} el kilo."
+                            contentDescription = "${s.caro.nombreVisible} está caro, hasta ${precioJustoTexto(s.caro, s.resumenCaro.actual.frec)} ${s.caro.elUnidad}. " +
+                                "Mejor ${alt.producto.nombreVisible}, hasta ${precioJustoTexto(alt.producto, alt.resumen.actual.frec)} ${alt.producto.elUnidad}."
                             role = Role.Button
                             onClick(label = "ver ${alt.producto.nombreVisible}") { onAbrir(alt.producto.id); true }
                         },
@@ -159,14 +161,14 @@ fun SeccionCambios(sugerencias: List<SugerenciaCambio>, onAbrir: (String) -> Uni
                     Column(Modifier.weight(1f)) {
                         Text(
                             // Mismo precio que el resto de la pantalla (justo en el puesto), no el de mayoreo.
-                            "${s.caro.nombreVisible} hasta ${precioJustoTexto(s.caro, s.resumenCaro.actual.frec)}/kg",
+                            "${s.caro.nombreVisible} hasta ${precioJustoTexto(s.caro, s.resumenCaro.actual.frec)}${s.caro.sufijo}",
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         VsPromedio(s.resumenCaro.vsPromedio)
                         Text(
-                            "Mejor: ${alt.producto.nombreVisible} hasta ${precioJustoTexto(alt.producto, alt.resumen.actual.frec)}/kg",
+                            "Mejor: ${alt.producto.nombreVisible} hasta ${precioJustoTexto(alt.producto, alt.resumen.actual.frec)}${alt.producto.sufijo}",
                             fontWeight = FontWeight.Bold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

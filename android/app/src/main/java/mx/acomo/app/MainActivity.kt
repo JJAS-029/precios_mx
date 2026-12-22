@@ -260,7 +260,7 @@ private fun App(vm: PreciosViewModel, productoInicial: String?, pestanaInicial: 
                                 onVerMisPrecios = { abrir("misprecios") },
                                 hayMisPrecios = estado.registros.isNotEmpty(),
                                 ultimoAnotado = estado.registros.filter { it.productoId == producto.id }.maxByOrNull { it.id }?.let { u ->
-                                    "La última vez anotaste ${mx.acomo.app.data.pesos(u.precio)}/kg, el ${mx.acomo.app.data.fechaCorta(u.fecha)}" +
+                                    "La última vez anotaste ${mx.acomo.app.data.pesos(u.precio)}${u.sufijo}, el ${mx.acomo.app.data.fechaCorta(u.fecha)}" +
                                         (if (u.lugar.isBlank()) "." else ", en ${u.lugar}.")
                                 },
                                 alternativas = remember(producto, estado.datosActuales) {

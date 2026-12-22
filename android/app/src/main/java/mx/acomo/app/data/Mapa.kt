@@ -54,7 +54,11 @@ data class PreciosPais(
     val estados: Map<String, PrecioEstado>,
     /** Cada central con su precio (para el mapa "por central"). */
     val mercados: List<Pair<Mercado, Double>> = emptyList(),
+    /** Precios por pieza (el SNIIM no los da por kilo en esas centrales). */
+    val porPieza: Boolean = false,
 ) {
+    val elUnidad: String get() = if (porPieza) "la pieza" else "el kilo"
+    val sufijo: String get() = if (porPieza) "/pza" else "/kg"
     fun diferencia(precio: Double): Double = (precio / tipico - 1) * 100
     fun diferencia(e: PrecioEstado): Double = diferencia(e.precio)
     fun nivel(precio: Double): NivelPrecio = NivelPrecio.de(diferencia(precio))
@@ -63,9 +67,12 @@ data class PreciosPais(
     val masCaro: PrecioEstado? get() = estados.values.maxByOrNull { it.precio }
 }
 
-/** null si hay menos de 3 mercados con precio (un mapa así no dice nada). */
-fun Indice.preciosPorEstado(productoId: String): PreciosPais? {
-    val ultimos = ultimos[productoId].orEmpty()
+/**
+ * null si hay menos de 3 mercados con precio (un mapa así no dice nada). Solo centrales con precio en [unidad]
+ * ("kg" o "pz") y sin datos dudosos.
+ */
+fun Indice.preciosPorEstado(productoId: String, unidad: String = "kg"): PreciosPais? {
+    val ultimos = preciosComparables(productoId, unidad)
     val conPrecio = mercados.mapNotNull { m -> ultimos[m.id]?.let { m to it } }
     if (conPrecio.size < 3) return null
     val ordenados = conPrecio.map { it.second }.sorted()
@@ -74,7 +81,7 @@ fun Indice.preciosPorEstado(productoId: String): PreciosPais? {
     val estados = conPrecio.groupBy { it.first.estado }.mapValues { (estado, lista) ->
         PrecioEstado(estado, lista.sumOf { it.second } / lista.size, lista.map { it.first })
     }
-    return PreciosPais(mediana, estados, conPrecio)
+    return PreciosPais(mediana, estados, conPrecio, porPieza = unidad == "pz")
 }
 
 /** Estado que contiene el punto (coordenadas normalizadas), o el más cercano a 0.02 si se tocó en el borde. */

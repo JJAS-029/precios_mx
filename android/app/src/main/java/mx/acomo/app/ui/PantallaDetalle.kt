@@ -105,6 +105,12 @@ import mx.acomo.app.data.factorMenudeo
 import mx.acomo.app.data.fechaCorta
 import mx.acomo.app.data.nombreVisible
 import mx.acomo.app.data.pesoPieza
+import mx.acomo.app.data.pesoPiezaAprox
+import mx.acomo.app.data.porPieza
+import mx.acomo.app.data.sufijo
+import mx.acomo.app.data.elUnidad
+import mx.acomo.app.data.porUnidad
+import mx.acomo.app.data.preciosComparables
 import mx.acomo.app.data.pesos
 import mx.acomo.app.data.pesosRedondo
 import androidx.compose.foundation.layout.imePadding
@@ -221,7 +227,8 @@ fun PantallaDetalle(
             // ----- lo que se necesita en el puesto: precio, referencia y semáforo
             TarjetaPrecio(producto, r.actual.frec, r.actual.min, r.actual.max, r.cambioSemanal, r.promedio8, r.vsPromedio,
                 r.actual.semana, fechaDatos)
-            TarjetaSemaforo(producto, r.actual.frec, ultimoLugar, onDeshacerGuardado, onCambiarLugar, onVerMisPrecios, hayMisPrecios, ultimoAnotado) { precio, lugar ->
+            if (producto.dudoso) TarjetaDudoso(producto, mercado)
+            else TarjetaSemaforo(producto, r.actual.frec, ultimoLugar, onDeshacerGuardado, onCambiarLugar, onVerMisPrecios, hayMisPrecios, ultimoAnotado) { precio, lugar ->
                 onGuardarPrecio(precio, r.actual.frec, lugar)
             }
             // Si está caro y hay algo mejor, eso va antes que el mandado: es lo que cambia la compra.
@@ -269,9 +276,9 @@ fun PantallaDetalle(
                     Tarjeta {
                         TituloTarjeta("Mayoreo esta semana")
                         if (r.actual.min != null && r.actual.max != null && r.actual.min != r.actual.max) {
-                            Text("Se vendió entre ${pesos(r.actual.min)} y ${pesos(r.actual.max)} el kilo.", modifier = Modifier.padding(top = 4.dp))
+                            Text("Se vendió entre ${pesos(r.actual.min)} y ${pesos(r.actual.max)} ${producto.elUnidad}.", modifier = Modifier.padding(top = 4.dp))
                         }
-                        Text("Lo normal (promedio de 8 semanas) es ${pesos(r.promedio8)} el kilo; hoy está ${contraLoNormal(r.vsPromedio)}.")
+                        Text("Lo normal (promedio de 8 semanas) es ${pesos(r.promedio8)} ${producto.elUnidad}; hoy está ${contraLoNormal(r.vsPromedio)}.")
                     }
                     TarjetaGrafica(producto, producto.regionReferencia ?: mercado.ciudad)
                     temporada?.let { TarjetaTemporada(it, aniosTemporada) }
@@ -286,7 +293,7 @@ fun PantallaDetalle(
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     } else {
-                        TarjetaMapa(indice, producto.id, mercado)
+                        TarjetaMapa(indice, producto.id, mercado, producto.unidad)
                         TarjetaCercanos(indice, producto, mercado)
                     }
                 }
@@ -295,7 +302,7 @@ fun PantallaDetalle(
             FuenteSniim(
                 "Precio de mayoreo en " +
                     (if (producto.regionReferencia != null) "centros de distribución, " else "central de abasto, ") +
-                    "calculado por kilogramo. En mercados y tianguis es normal pagar más por el transporte y la venta al menudeo.",
+                    (if (producto.porPieza) "por pieza (así lo reporta esta central). " else "calculado por kilogramo. ") + "En mercados y tianguis es normal pagar más por el transporte y la venta al menudeo.",
                 Modifier.padding(16.dp),
             )
         }
@@ -348,8 +355,8 @@ private fun TarjetaPrecio(
         Spacer(Modifier.height(12.dp))
         // Precio justo en el puesto: lo que la persona necesita en el mercado.
         Column(Modifier.semantics(mergeDescendants = true) {}) {
-            Text("En mercado o tianguis, un precio justo es", style = MaterialTheme.typography.labelLarge)
-            val justo = "hasta ${pesosRedondo(referencia)}/kg"
+            Text(if (producto.dudoso) "Con este dato (dudoso), sería" else "En mercado o tianguis, un precio justo es", style = MaterialTheme.typography.labelLarge)
+            val justo = "hasta ${pesosRedondo(referencia)}${producto.sufijo}"
             Text(
                 justo, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black,
                 modifier = Modifier.leerComo(hablado(justo)),
@@ -372,9 +379,9 @@ private fun TarjetaPrecio(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.leerComo("${pesos(mayoreo)} el kilo")) {
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.leerComo("${pesos(mayoreo)} ${producto.elUnidad}")) {
                 Text(pesos(mayoreo), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(" /kg", modifier = Modifier.padding(bottom = 4.dp))
+                Text(" ${producto.sufijo}", modifier = Modifier.padding(bottom = 4.dp))
             }
             // Píldora con fondo propio: el verde/rojo conserva su contraste en cualquier tema.
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
@@ -389,14 +396,39 @@ private fun TarjetaPrecio(
             title = { Text("¿Cómo se calcula?") },
             text = {
                 Text(
-                    "El precio de mayoreo es lo que se paga por kilo en la central de abasto, según los datos oficiales " +
+                    "El precio de mayoreo es lo que se paga ${producto.porUnidad} en la central de abasto, según los datos oficiales " +
                         "del gobierno (SNIIM). En el mercado o tianguis es normal pagar más por el transporte, la merma y la " +
                         "venta al menudeo. Tomamos como justo hasta un $margen% más que el mayoreo: de ${pesos(mayoreo)} " +
-                        "a ${pesos(referencia)} el kilo. Es un estimado; puede variar según el puesto y la calidad.",
+                        "a ${pesos(referencia)} ${producto.elUnidad}. Es un estimado; puede variar según el puesto y la calidad." +
+                        (if (producto.porPieza) " Esta central reporta este producto por pieza (por ciento, docena o caja), no por kilo." else ""),
                 )
             },
             confirmButton = { TextButton(onClick = { explicar = false }) { Text("Entendido") } },
         )
+    }
+}
+
+/**
+ * El SNIIM reporta este precio así semana tras semana, pero está muy lejos del de las demás centrales: casi seguro
+ * es un error de captura. No se dice "precio justo" ni se compara lo que cobran con él.
+ */
+@Composable
+private fun TarjetaDudoso(producto: Producto, mercado: Mercado) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+    ) {
+        Column(Modifier.padding(20.dp).semantics(mergeDescendants = true) {}) {
+            Text("Dato dudoso", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "El precio de ${producto.nombreVisible.lowercase()} que publica el SNIIM para ${mercado.ciudad} es muy distinto al " +
+                    "de las demás centrales del país; probablemente es un error de captura. No lo uses como referencia: " +
+                    "compara en \"Más datos\" con las centrales cercanas.",
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 }
 
@@ -423,23 +455,27 @@ private fun TarjetaSemaforo(
 ) {
     val avisos = LocalAvisos.current
     val teclado = LocalSoftwareKeyboardController.current
-    val peso = pesoPieza(producto.nombre)
+    // Si el SNIIM da el precio por pieza, la pieza es la unidad base y el kilo se calcula con el peso aproximado.
+    val peso = if (producto.porPieza) pesoPiezaAprox(producto.nombre) else pesoPieza(producto.nombre)
+    val baseUnidad = if (producto.porPieza) UnidadCobro.PIEZA else UnidadCobro.KILO
+    /** Cuántas unidades del precio del SNIIM (kilos o piezas) hay en lo que cobran; null si no se puede convertir. */
+    fun base(u: UnidadCobro): Double? = when {
+        !producto.porPieza -> if (u == UnidadCobro.PIEZA) peso else u.kg
+        u == UnidadCobro.PIEZA -> 1.0
+        else -> peso?.let { u.kg / it }
+    }
     // Unidad en que cobran: en el tianguis es común "a tanto el medio" o "el cuarto".
-    var unidad by rememberSaveable(producto.id) { mutableStateOf(UnidadCobro.KILO) }
-    val porPieza = unidad == UnidadCobro.PIEZA
+    var unidad by rememberSaveable(producto.id) { mutableStateOf(baseUnidad) }
+    // Pasa por el peso aproximado de una pieza: se dice cuánto se supuso.
+    val conPeso = unidad != baseUnidad && (producto.porPieza || unidad == UnidadCobro.PIEZA)
     var texto by rememberSaveable(producto.id) { mutableStateOf("") }
     var lugar by rememberSaveable(producto.id) { mutableStateOf(ultimoLugar) }
     var guardado by rememberSaveable(producto.id) { mutableStateOf<String?>(null) }
     var guardadoId by rememberSaveable(producto.id) { mutableStateOf<Long?>(null) }
     val campoPrecio = remember { FocusRequester() }
     val escrito = texto.toDoubleOrNull()?.takeIf { it > 0 }
-    // El semáforo siempre compara por kilo; si se cobra por pieza, se convierte con el peso promedio.
-    val precioKg = escrito?.let {
-        when (unidad) {
-            UnidadCobro.PIEZA -> if (peso != null) it / peso else it
-            else -> it / unidad.kg
-        }
-    }
+    // El semáforo compara en la unidad del SNIIM (kilo o pieza); lo demás se convierte (pieza ↔ kilo con el peso promedio).
+    val precioKg = escrito?.let { e -> base(unidad)?.let { e / it } }
     val ev = precioKg?.let { evaluarPrecio(it, mayoreo, producto.categoria) }
     // Más de 3 veces lo justo: casi siempre faltó el punto (355 por 35.50).
     val muyAlto = ev != null && ev.diferencia > 200
@@ -455,12 +491,15 @@ private fun TarjetaSemaforo(
 
     Tarjeta {
         TituloTarjeta("¿Cuánto te cobran?")
-        val unidades = UnidadCobro.entries.filter { it != UnidadCobro.PIEZA || peso != null }
+        val unidades = UnidadCobro.entries.filter { base(it) != null }.let { u ->
+            // Por pieza primero si el SNIIM lo da por pieza.
+            if (producto.porPieza) u.sortedBy { it != UnidadCobro.PIEZA } else u
+        }
         SelectorUnico(unidades.map { it.nombre }, unidades.indexOf(unidad), { unidad = unidades[it] }, Modifier.fillMaxWidth().padding(top = 8.dp))
         // Lo justo en la unidad elegida, antes de escribir nada: "Por ½ kg, lo justo es hasta $53".
         val justoKg = mayoreo * factorMenudeo(producto.categoria)
-        if (escrito == null && unidad != UnidadCobro.KILO) {
-            val kgUnidad = if (unidad == UnidadCobro.PIEZA) peso else unidad.kg
+        if (escrito == null && unidad != baseUnidad) {
+            val kgUnidad = base(unidad)
             if (kgUnidad != null) {
                 Text(
                     "${unidad.nombre}, lo justo es hasta ${pesosRedondo(justoKg * kgUnidad)}.",
@@ -483,8 +522,8 @@ private fun TarjetaSemaforo(
                 if (texto.isNotEmpty()) IconButton(onClick = { texto = "" }) { Icon(Icons.Filled.Close, contentDescription = "Borrar precio") }
             },
             supportingText = when {
-                porPieza && precioKg != null -> ({ Text("Equivale a ${pesos(precioKg)} el kilo (pieza de unos ${((peso ?: 0.0) * 1000).roundToInt()} gramos)") })
-                unidad != UnidadCobro.KILO && precioKg != null -> ({ Text("Equivale a ${pesos(precioKg)} el kilo") })
+                conPeso && precioKg != null -> ({ Text("Equivale a ${pesos(precioKg)} ${producto.elUnidad} (pieza de unos ${((peso ?: 0.0) * 1000).roundToInt()} gramos)") })
+                unidad != baseUnidad && precioKg != null -> ({ Text("Equivale a ${pesos(precioKg)} ${producto.elUnidad}") })
                 else -> null
             },
             isError = sospechoso,
@@ -509,13 +548,13 @@ private fun TarjetaSemaforo(
                     Text("Revisa el número", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     // Dice lo que se escribió y en qué unidad: el error común es dejar otra unidad elegida.
                     val escritoTexto = "Escribiste $$texto ${unidad.etiqueta}" +
-                        (if (unidad != UnidadCobro.KILO) " (son ${pesos(precioKg)} el kilo)" else "") + ". "
+                        (if (unidad != baseUnidad) " (son ${pesos(precioKg)} ${producto.elUnidad})" else "") + ". "
                     Text(
                         escritoTexto + if (muyAlto) {
-                            "Lo justo es hasta $justo el kilo: revisa si faltó un punto" +
-                                (if (unidad != UnidadCobro.KILO) " o si querías elegir otra unidad." else ".")
+                            "Lo justo es hasta $justo ${producto.elUnidad}: revisa si faltó un punto" +
+                                (if (unidad != baseUnidad) " o si querías elegir otra unidad." else ".")
                         } else {
-                            "Parece muy bajo (el mayoreo es ${pesos(mayoreo)} el kilo): revisa si faltó un número."
+                            "Parece muy bajo (el mayoreo es ${pesos(mayoreo)} ${producto.elUnidad}): revisa si faltó un número."
                         },
                     )
                     // Lo más probable es un error de dedo: la acción principal es corregir; confirmar queda en segundo plano.
@@ -538,9 +577,9 @@ private fun TarjetaSemaforo(
             }
         } else if (ev != null && precioKg != null) {
             // Cuántos pesos de más, en la unidad en que cobran (sin restar de cabeza en el puesto).
-            val kgCobro = when (unidad) { UnidadCobro.PIEZA -> peso; else -> unidad.kg }
+            val kgCobro = base(unidad)
             val deMas = if (kgCobro != null) "Te cobran ${pesosRedondo((precioKg - ev.referencia) * kgCobro)} de más ${unidad.etiqueta}"
-                else "Te cobran ${pesosRedondo(precioKg - ev.referencia)} de más por kilo"
+                else "Te cobran ${pesosRedondo(precioKg - ev.referencia)} de más ${producto.porUnidad}"
             val arriba = porcentaje(ev.diferencia).removePrefix("+")
             val (color, titulo, detalle) = when (ev.semaforo) {
                 Semaforo.VERDE -> if (precioKg < mayoreo) {
@@ -566,13 +605,12 @@ private fun TarjetaSemaforo(
                 }
             }
             // En la misma unidad en que cobran: "por ½ kg, lo justo es hasta $53" (sin hacer la división en el puesto).
-            val justoUnidad = when (unidad) {
-                    UnidadCobro.MEDIO, UnidadCobro.CUARTO ->
-                        "${unidad.nombre}, lo justo es hasta ${pesosRedondo(ev.referencia * unidad.kg)} (hasta ${pesosRedondo(ev.referencia)} el kilo)."
-                    UnidadCobro.PIEZA -> if (peso != null) "Por pieza, lo justo es hasta ${pesosRedondo(ev.referencia * peso)} (hasta ${pesosRedondo(ev.referencia)} el kilo)."
-                        else "Lo justo es hasta ${pesosRedondo(ev.referencia)} el kilo."
-                    UnidadCobro.KILO -> "Lo justo es hasta ${pesosRedondo(ev.referencia)} el kilo: el mayoreo (${pesos(mayoreo)}) más lo que suele cobrar quien vende al menudeo."
-                }
+            val justoUnidad = if (unidad == baseUnidad) {
+                "Lo justo es hasta ${pesosRedondo(ev.referencia)} ${producto.elUnidad}: el mayoreo (${pesos(mayoreo)}) más lo que suele cobrar quien vende al menudeo."
+            } else {
+                base(unidad)?.let { "${unidad.nombre}, lo justo es hasta ${pesosRedondo(ev.referencia * it)} (hasta ${pesosRedondo(ev.referencia)} ${producto.elUnidad})." }
+                    ?: "Lo justo es hasta ${pesosRedondo(ev.referencia)} ${producto.elUnidad}."
+            }
             Text(
                 justoUnidad,
                 style = MaterialTheme.typography.bodySmall,
@@ -799,7 +837,7 @@ private fun TarjetaCompra(
 
 @Composable
 private fun TarjetaCercanos(indice: Indice, producto: Producto, mercado: Mercado) {
-    val ultimos = indice.ultimos[producto.id].orEmpty()
+    val ultimos = indice.preciosComparables(producto.id, producto.unidad)
     val precios = indice.cercanos(mercado, MERCADOS_COMPARACION + 4)
         .mapNotNull { m -> ultimos[m.id]?.let { m to it } }
         .take(MERCADOS_COMPARACION)
@@ -808,7 +846,8 @@ private fun TarjetaCercanos(indice: Indice, producto: Producto, mercado: Mercado
     Tarjeta {
         TituloTarjeta("En centrales cercanas")
         Text(
-            "Mayoreo por kilo en las centrales de abasto más cercanas.",
+            "Mayoreo ${producto.porUnidad} en las centrales de abasto más cercanas" +
+                (if (producto.porPieza) " que también lo reportan por pieza." else "."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -824,10 +863,10 @@ private fun TarjetaCercanos(indice: Indice, producto: Producto, mercado: Mercado
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    "${pesos(frec)}/kg",
+                    "${pesos(frec)}${producto.sufijo}",
                     fontWeight = if (actual || barato) FontWeight.Bold else FontWeight.Normal,
                     color = if (barato) ColorBaja else androidx.compose.ui.graphics.Color.Unspecified,
-                    modifier = Modifier.leerComo("${pesos(frec)} el kilo"),
+                    modifier = Modifier.leerComo("${pesos(frec)} ${producto.elUnidad}"),
                 )
             }
         }

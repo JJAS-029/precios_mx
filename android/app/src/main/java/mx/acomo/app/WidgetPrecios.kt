@@ -119,7 +119,7 @@ class WidgetPrecios : AppWidgetProvider() {
                 v.setTextViewText(SUBES[i], flecha)
                 v.setViewVisibility(BAJAS[i], if (flecha.isNotEmpty() && bajo) View.VISIBLE else View.GONE)
                 v.setViewVisibility(SUBES[i], if (flecha.isNotEmpty() && !bajo) View.VISIBLE else View.GONE)
-                v.setTextViewText(PRECIOS[i], "hasta ${pesosRedondo(f.justoKg)}")
+                v.setTextViewText(PRECIOS[i], "hasta ${pesosRedondo(f.justoKg)}" + if (f.porPieza) "/pza" else "")
                 // TalkBack lee el renglón completo, sin "flecha abajo" ni "/kg".
                 v.setContentDescription(FILAS[i], hablaWidget(f))
                 v.setOnClickPendingIntent(FILAS[i], abrir(contexto, 101 + i, f.id))

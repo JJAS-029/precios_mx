@@ -233,7 +233,7 @@ fun SeccionTemporada(
                         overflow = TextOverflow.Ellipsis,
                     )
                     p.resumen()?.let {
-                        val justo = "hasta ${mx.acomo.app.data.pesosRedondo(it.actual.frec * mx.acomo.app.data.factorMenudeo(p.categoria))}/kg"
+                        val justo = "hasta ${mx.acomo.app.data.pesosRedondo(it.actual.frec * mx.acomo.app.data.factorMenudeo(p.categoria))}${if (p.unidad == "pz") "/pza" else "/kg"}"
                         Text(
                             justo,
                             style = MaterialTheme.typography.titleLarge,

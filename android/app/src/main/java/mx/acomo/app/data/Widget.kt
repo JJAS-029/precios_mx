@@ -7,10 +7,11 @@ data class FilaWidget(
     val id: String,
     val emoji: String,
     val nombre: String,
-    /** Lo justo por kilo en mercado o tianguis (mayoreo × factor de menudeo). */
+    /** Lo justo por kilo (o por pieza) en mercado o tianguis (mayoreo × factor de menudeo). */
     val justoKg: Double,
     /** Variación % contra la semana anterior (null si no hay). */
     val cambio: Double?,
+    val porPieza: Boolean = false,
 )
 
 /**
@@ -24,14 +25,14 @@ fun productosWidget(
     mandado: Collection<String>,
     n: Int = 3,
 ): List<FilaWidget> {
-    val conResumen = productos.mapNotNull { p -> p.resumen()?.let { p to it } }
+    val conResumen = productos.filterNot { it.dudoso }.mapNotNull { p -> p.resumen()?.let { p to it } }
     val porId = conResumen.associateBy { it.first.id }
     val baratos = conResumen.sortedBy { it.second.vsPromedio }.map { it.first.id }
     return (favoritos + seguidos + mandado + baratos).asSequence()
         .distinct()
         .mapNotNull { porId[it] }
         .take(n)
-        .map { (p, r) -> FilaWidget(p.id, p.emoji, p.nombreVisible, r.actual.frec * factorMenudeo(p.categoria), r.cambioSemanal) }
+        .map { (p, r) -> FilaWidget(p.id, p.emoji, p.nombreVisible, r.actual.frec * factorMenudeo(p.categoria), r.cambioSemanal, p.porPieza) }
         .toList()
 }
 
@@ -53,5 +54,5 @@ fun hablaWidget(f: FilaWidget): String {
         c >= 1 -> ", subió $c% esta semana"
         else -> ""
     }
-    return "${f.nombre}, hasta ${f.justoKg.roundToInt()} pesos el kilo$cambio"
+    return "${f.nombre}, hasta ${f.justoKg.roundToInt()} pesos ${if (f.porPieza) "la pieza" else "el kilo"}$cambio"
 }

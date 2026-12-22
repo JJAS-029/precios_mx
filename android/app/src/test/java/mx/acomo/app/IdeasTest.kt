@@ -1,6 +1,10 @@
 package mx.acomo.app
 
 import mx.acomo.app.data.ArticuloMandado
+import mx.acomo.app.data.Indice
+import mx.acomo.app.data.preciosComparables
+import mx.acomo.app.data.preciosPorEstado
+import mx.acomo.app.data.Mercado
 import mx.acomo.app.data.Combustible
 import mx.acomo.app.data.DatosGasolina
 import mx.acomo.app.data.Estacion
@@ -114,5 +118,33 @@ class IdeasTest {
         // Semanas seguidas, aunque crucen de año: sí compara.
         val seguido = viejo.copy(semanas = listOf(PrecioSemana("2025-W52", null, null, 10.0, 5), PrecioSemana("2026-W01", null, null, 11.0, 5)))
         assertEquals(10.0, seguido.resumen()!!.cambioSemanal!!, 1e-9)
+    }
+
+    @Test fun porPiezaYDudosos() {
+        // Nopal por pieza a $2 (el SNIIM lo da por ciento): 10 piezas = $20 de mayoreo, no 2 × kilos.
+        val nopal = prod("nopal", "Nopal grande", 2.0, 2.0).copy(unidad = "pz")
+        val p = presupuesto(listOf(ArticuloMandado("nopal", "Nopal grande", 0.8, piezas = 10)), listOf(nopal))
+        assertEquals(20.0, p.lineas[0].subtotalMayoreo!!, 1e-9)
+        assertTrue(mandadoTexto(p, "Iztapalapa").contains("/pza"))
+        // Comprado por kilo: se pasa a piezas con el peso aproximado (80 g): 0.8 kg = 10 piezas.
+        val porKilo = presupuesto(listOf(ArticuloMandado("nopal", "Nopal grande", 0.8)), listOf(nopal))
+        assertEquals(20.0, porKilo.lineas[0].subtotalMayoreo!!, 1e-9)
+
+        // Un precio dudoso no entra al widget ni al mandado.
+        val betabel = prod("betabel", "Betabel", 180.0, 180.0).copy(dudoso = true)
+        assertTrue(productosWidget(listOf(betabel), listOf("betabel"), emptyList(), emptyList()).isEmpty())
+        assertEquals(1, presupuesto(listOf(ArticuloMandado("betabel", "Betabel", 1.0)), listOf(betabel)).sinPrecio)
+
+        // Entre centrales solo se comparan precios en la misma unidad y sin dudosos.
+        val m = { id: String -> Mercado(id, "Central", "C$id", "E$id", 19.0, -99.0) }
+        val indice = Indice(
+            version = 2, generado = "", mercados = listOf(m("1"), m("2"), m("3"), m("4"), m("5")),
+            ultimos = mapOf("nopal" to mapOf("1" to 2.0, "2" to 24.0, "3" to 22.0, "4" to 25.0, "5" to 90.0)),
+            unidades = mapOf("nopal" to mapOf("1" to "pz")),
+            dudosos = mapOf("nopal" to listOf("5")),
+        )
+        assertEquals(setOf("2", "3", "4"), indice.preciosComparables("nopal", "kg").keys)
+        assertEquals(24.0, indice.preciosPorEstado("nopal", "kg")!!.tipico, 1e-9)
+        assertEquals(null, indice.preciosPorEstado("nopal", "pz")) // una sola central por pieza
     }
 }

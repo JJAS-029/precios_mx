@@ -201,7 +201,7 @@ class AnalisisTest {
         val cebolla = prod("Cebolla Blanca", 20.0, 19.0)  // -5%: no avisa
         val papa = prod("Papa Alpha", 25.0, 20.0)         // -20%, pero no se sigue
         // Barato contra su promedio pero sin bajar esta semana: ya se avisó antes, no repetir.
-        val limon = Producto("limon", "Limon", "Primera", "Frutas",
+        val limon = Producto("limon", "Limon", "Primera", "Frutas", semanas =
             (39..44).map { PrecioSemana("2026-W$it", null, null, 30.0, 5) } +
                 listOf(PrecioSemana("2026-W45", null, null, 20.0, 5), PrecioSemana("2026-W46", null, null, 20.0, 5)))
         val todos = listOf(jit, cebolla, papa, limon)
@@ -285,9 +285,9 @@ class AnalisisTest {
         )
         assertEquals(40.0 / 15.0, r.factor, 0.0001)
         val csv = mx.acomo.app.data.registrosCsv(listOf(r), mapOf("150" to "Central de Abasto de Toluca")).lines()
-        assertEquals("fecha,producto,precio_kg,lugar,mayoreo_kg,mercado_referencia,veces_mayoreo", csv[0])
+        assertEquals("fecha,producto,precio,lugar,mayoreo,unidad,mercado_referencia,veces_mayoreo", csv[0])
         assertEquals(
-            "2026-11-16,\"Cebolla Bola\",40.00,\"Tianguis 'Santa Cruz'\",15.00,\"Central de Abasto de Toluca\",2.67",
+            "2026-11-16,\"Cebolla Bola\",40.00,\"Tianguis 'Santa Cruz'\",15.00,kg,\"Central de Abasto de Toluca\",2.67",
             csv[1],
         )
     }

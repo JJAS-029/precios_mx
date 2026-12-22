@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import mx.acomo.app.data.elUnidad
 import mx.acomo.app.data.PrecioSemana
 import mx.acomo.app.data.Producto
 import mx.acomo.app.data.etiquetaCorta
@@ -101,8 +102,8 @@ fun TarjetaGrafica(producto: Producto, mercado: String) {
                 else -> ""
             }
             Text(
-                if (cambio.roundToInt() == 0) "En ${periodo.texto} terminó igual que empezó: ${pesos(fin)} el kilo$vaiven."
-                else "En ${periodo.texto} $verbo: de ${pesos(inicio)} a ${pesos(fin)} el kilo$vaiven.",
+                if (cambio.roundToInt() == 0) "En ${periodo.texto} terminó igual que empezó: ${pesos(fin)} ${producto.elUnidad}$vaiven."
+                else "En ${periodo.texto} $verbo: de ${pesos(inicio)} a ${pesos(fin)} ${producto.elUnidad}$vaiven.",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -115,7 +116,7 @@ fun TarjetaGrafica(producto: Producto, mercado: String) {
                 )
             }
         }
-        GraficaPrecios(serie, Modifier.padding(top = 8.dp))
+        GraficaPrecios(serie, Modifier.padding(top = 8.dp), producto.elUnidad)
     }
 }
 
@@ -124,7 +125,7 @@ fun TarjetaGrafica(producto: Producto, mercado: String) {
  * Tocar o deslizar sobre la gráfica muestra el precio de esa semana.
  */
 @Composable
-fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier) {
+fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier, elUnidad: String = "el kilo") {
     if (serie.size < 2) {
         Text(
             "Aún no hay suficientes semanas para graficar.",
@@ -155,7 +156,7 @@ fun GraficaPrecios(serie: List<PrecioSemana>, modifier: Modifier = Modifier) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Semana anterior")
             }
             Text(
-                "Semana del ${etiquetaSemana(s.semana)}: ${pesos(s.frec)} el kilo$rango",
+                "Semana del ${etiquetaSemana(s.semana)}: ${pesos(s.frec)} $elUnidad$rango",
                 style = MaterialTheme.typography.labelLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },

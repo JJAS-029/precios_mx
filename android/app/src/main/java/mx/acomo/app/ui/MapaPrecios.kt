@@ -97,8 +97,8 @@ private suspend fun cargarMapa(contexto: Context): MapaEstados = mapaEnMemoria ?
 
 /** Mapa de México con el precio del producto por estado o por central. No se muestra si hay muy pocos mercados. */
 @Composable
-fun TarjetaMapa(indice: Indice, productoId: String, mercado: Mercado) {
-    val pais = remember(indice, productoId) { indice.preciosPorEstado(productoId) } ?: return
+fun TarjetaMapa(indice: Indice, productoId: String, mercado: Mercado, unidad: String = "kg") {
+    val pais = remember(indice, productoId, unidad) { indice.preciosPorEstado(productoId, unidad) } ?: return
     val contexto = LocalContext.current
     val mapa by produceState(mapaEnMemoria, contexto) { if (value == null) value = runCatching { cargarMapa(contexto) }.getOrNull() }
     val m = mapa ?: return
@@ -111,7 +111,7 @@ fun TarjetaMapa(indice: Indice, productoId: String, mercado: Mercado) {
     Tarjeta {
         TituloTarjeta("Mayoreo en el país")
         Text(
-            "Precio típico: ${pesos(pais.tipico)} el kilo (la mitad de las centrales de abasto vende más barato y la otra mitad, más caro). " +
+            "Precio típico: ${pesos(pais.tipico)} ${pais.elUnidad} (la mitad de las centrales de abasto vende más barato y la otra mitad, más caro). " +
                 if (porCentral) "Toca una central en el mapa o abre la lista abajo." else "Toca un estado en el mapa o abre la lista abajo.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -171,7 +171,7 @@ private fun MapaMexico(
     val vacio = MaterialTheme.colorScheme.surfaceContainerLowest
     val resalte = MaterialTheme.colorScheme.onSurface
     val descripcion = "Mapa de México por estado. " + (elegido?.let { e ->
-        pais.estados[e]?.let { "$e: ${pesos(it.precio)} el kilo, ${comparacion(pais.diferencia(it))}." } ?: "$e: sin datos."
+        pais.estados[e]?.let { "$e: ${pesos(it.precio)} ${pais.elUnidad}, ${comparacion(pais.diferencia(it))}." } ?: "$e: sin datos."
     } ?: "") + " La lista de todos los estados está abajo."
     Canvas(
         modifier
@@ -226,7 +226,7 @@ private fun MapaCentrales(
     val anillo = MaterialTheme.colorScheme.onSurface
     val resalte = MaterialTheme.colorScheme.onSurface
     val descripcion = "Mapa de México con un punto por central de abasto. " +
-        (pais.mercados.find { it.first.id == elegida }?.let { (m, p) -> "${m.ciudad}: ${pesos(p)} el kilo, ${comparacion(pais.diferencia(p))}." } ?: "") +
+        (pais.mercados.find { it.first.id == elegida }?.let { (m, p) -> "${m.ciudad}: ${pesos(p)} ${pais.elUnidad}, ${comparacion(pais.diferencia(p))}." } ?: "") +
         " La lista de todas las centrales está abajo."
     // Las más caras se dibujan al final para que queden encima donde se enciman.
     val puntos = remember(mapa, pais) {
@@ -279,7 +279,7 @@ private fun DetalleCentral(pais: PreciosPais, id: String?) {
         }
         val (m, precio) = dato
         Text("${m.ciudad}, ${m.estado}", fontWeight = FontWeight.Bold)
-        Text("${pesos(precio)} el kilo · ${comparacion(pais.diferencia(precio))}", style = MaterialTheme.typography.bodyMedium)
+        Text("${pesos(precio)} ${pais.elUnidad} · ${comparacion(pais.diferencia(precio))}", style = MaterialTheme.typography.bodyMedium)
         Text(m.nombre, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -310,7 +310,7 @@ private fun ListaCentrales(pais: PreciosPais, propia: String, elegida: String?, 
                 Text("${m.estado} · ${pais.nivel(precio).texto}", style = MaterialTheme.typography.labelMedium, color = secundario)
             }
             Spacer(Modifier.width(8.dp))
-            Text("${pesos(precio)}/kg", fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.leerComo("${pesos(precio)} el kilo"))
+            Text("${pesos(precio)}${pais.sufijo}", fontWeight = if (esPropia) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.leerComo("${pesos(precio)} ${pais.elUnidad}"))
         }
     }
 }
@@ -329,7 +329,7 @@ private fun DetalleEstado(pais: PreciosPais, estado: String?, tieneCentral: Bool
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            Text("${pesos(dato.precio)} el kilo · ${comparacion(pais.diferencia(dato))}", style = MaterialTheme.typography.bodyMedium)
+            Text("${pesos(dato.precio)} ${pais.elUnidad} · ${comparacion(pais.diferencia(dato))}", style = MaterialTheme.typography.bodyMedium)
             val ciudades = dato.mercados.map { it.ciudad }.distinct()
             val n = dato.mercados.size
             Text(
@@ -407,7 +407,7 @@ private fun ListaEstados(pais: PreciosPais, propio: String, elegido: String?, on
                 Text(pais.nivel(e).texto, style = MaterialTheme.typography.labelMedium, color = secundario)
             }
             Spacer(Modifier.width(8.dp))
-            Text("${pesos(e.precio)}/kg", fontWeight = if (esPropio) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.leerComo("${pesos(e.precio)} el kilo"))
+            Text("${pesos(e.precio)}${pais.sufijo}", fontWeight = if (esPropio) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.leerComo("${pesos(e.precio)} ${pais.elUnidad}"))
         }
     }
 }

@@ -14,6 +14,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import kotlinx.coroutines.launch
+import mx.acomo.app.data.elUnidad
+import mx.acomo.app.data.sufijo
 import mx.acomo.app.data.ArticuloMandado
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -223,7 +225,7 @@ fun PantallaLista(
         val favoritos = remember(conResumen, estado.favoritos) { conResumen.filter { it.first.id in estado.favoritos } }
         val deTemporada = remember(datos, estado.temporada) { estado.temporada?.deTemporada(datos.productos).orEmpty() }
         val baratos = remember(conResumen) {
-            conResumen.filter { it.second.vsPromedio <= UMBRAL_BARATO }.sortedBy { it.second.vsPromedio }.take(8)
+            conResumen.filter { it.second.vsPromedio <= UMBRAL_BARATO && !it.first.dudoso }.sortedBy { it.second.vsPromedio }.take(8)
         }
         // Tocar el carrito agrega; tocar la palomita lo quita. Las dos con "Deshacer" por si fue sin querer.
         val agregar = { p: Producto ->
@@ -404,7 +406,7 @@ private fun precioJusto(p: Producto, mayoreo: Double): Double = mayoreo * factor
 internal fun escalaTarjeta(): Float = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
 
 private fun descripcionPrecio(p: Producto, precio: Double, vsPromedio: Double?): String = buildString {
-    append(p.nombreVisible).append(", precio justo hasta ").append(pesosRedondo(precioJusto(p, precio))).append(" el kilo")
+    append(p.nombreVisible).append(", precio justo hasta ").append(pesosRedondo(precioJusto(p, precio))).append(" ").append(p.elUnidad)
     append(", mayoreo ").append(pesos(precio))
     vsPromedio?.let {
         val r = it.roundToInt()
@@ -438,7 +440,7 @@ private fun TarjetaBarato(p: Producto, r: Resumen, enMandado: Boolean, onAgregar
                 minLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text("hasta ${pesosRedondo(precioJusto(p, r.actual.frec))}/kg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+            Text("hasta ${pesosRedondo(precioJusto(p, r.actual.frec))}${p.sufijo}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
             Text("mayoreo ${pesos(r.actual.frec)}", style = MaterialTheme.typography.labelMedium)
             Text("${abs(r.vsPromedio).roundToInt()}% abajo de lo normal", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
@@ -457,7 +459,8 @@ private fun FilaProducto(
     onAgregar: () -> Unit,
 ) {
     val grande = LocalDensity.current.fontScale >= 1.3f
-    val precioHablado = "precio justo hasta ${pesosRedondo(precioJusto(p, r.actual.frec))} el kilo, mayoreo ${pesos(r.actual.frec)}" +
+    val precioHablado = (if (p.dudoso) "dato dudoso del SNIIM, " else "precio justo ") +
+        "hasta ${pesosRedondo(precioJusto(p, r.actual.frec))} ${p.elUnidad}, mayoreo ${pesos(r.actual.frec)}" +
         (r.cambioSemanal?.let { ", " + cambioHablado(it, "contra la semana pasada") } ?: "")
     ListItem(
         leadingContent = { InsigniaProducto(p) },
@@ -468,7 +471,7 @@ private fun FilaProducto(
                 Text("${categoriaVisible(p)}$calidad")
                 // Con letra grande, el precio va aquí (a la derecha aplastaba el nombre).
                 if (grande) Text(
-                    "hasta ${pesosRedondo(precioJusto(p, r.actual.frec))}/kg",
+                    (if (p.dudoso) "dato dudoso · " else "") + "hasta ${pesosRedondo(precioJusto(p, r.actual.frec))}${p.sufijo}",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.leerComo(precioHablado),
@@ -493,9 +496,11 @@ private fun FilaProducto(
                     horizontalAlignment = Alignment.End,
                     modifier = Modifier.leerComo(precioHablado),
                 ) {
-                    Text("hasta", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // Un precio dudoso no se presenta como "precio justo".
+                    if (p.dudoso) Text("dato dudoso", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                    else Text("hasta", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // La cifra con el color del nombre (en el lado derecho de ListItem salía gris).
-                    Text("${pesosRedondo(precioJusto(p, r.actual.frec))}/kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("${pesosRedondo(precioJusto(p, r.actual.frec))}${p.sufijo}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 IconButton(onClick = onAgregar) {
                     if (enMandado) {

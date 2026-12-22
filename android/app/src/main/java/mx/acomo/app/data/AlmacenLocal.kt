@@ -17,7 +17,7 @@ data class RegistroPrecio(
     val fecha: String,
     val productoId: String,
     val producto: String,
-    /** Precio por kg que pagó o le ofrecieron. */
+    /** Precio por kg (o por pieza, si [unidad] es "pz") que pagó o le ofrecieron. */
     val precio: Double,
     /** Precio frecuente de mayoreo de la semana, en el mercado de referencia. */
     val mayoreo: Double,
@@ -26,7 +26,12 @@ data class RegistroPrecio(
     /** Dónde compró (texto libre: "Tianguis Santa Cruz", "Mercado Juárez"...). */
     val lugar: String = "",
     val semaforo: Semaforo,
+    /** "kg" o "pz": la unidad en que el SNIIM daba el mayoreo (y en la que se guardó [precio]). */
+    val unidad: String = "kg",
 ) {
+    val sufijo: String get() = if (unidad == "pz") "/pza" else "/kg"
+    val elUnidad: String get() = if (unidad == "pz") "la pieza" else "el kilo"
+
     /** Cuántas veces el precio de mayoreo. */
     val factor: Double get() = precio / mayoreo
 }
@@ -176,13 +181,13 @@ fun hoy(): String = LocalDate.now().toString()
 
 /** Texto CSV para compartir los registros (por WhatsApp, correo, etc.). */
 fun registrosCsv(registros: List<RegistroPrecio>, mercados: Map<String, String>): String = buildString {
-    appendLine("fecha,producto,precio_kg,lugar,mayoreo_kg,mercado_referencia,veces_mayoreo")
+    appendLine("fecha,producto,precio,lugar,mayoreo,unidad,mercado_referencia,veces_mayoreo")
     registros.sortedBy { it.fecha }.forEach { r ->
         val lugar = r.lugar.replace("\"", "'")
         val mercado = mercados[r.mercado] ?: r.mercado
         appendLine(
             "${r.fecha},\"${r.producto}\",${"%.2f".format(java.util.Locale.US, r.precio)},\"$lugar\"," +
-                "${"%.2f".format(java.util.Locale.US, r.mayoreo)},\"$mercado\",${"%.2f".format(java.util.Locale.US, r.factor)}",
+                "${"%.2f".format(java.util.Locale.US, r.mayoreo)},${if (r.unidad == "pz") "pieza" else "kg"},\"$mercado\",${"%.2f".format(java.util.Locale.US, r.factor)}",
         )
     }
 }

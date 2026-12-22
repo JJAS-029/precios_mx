@@ -128,17 +128,17 @@ fun PantallaMisPrecios(
                         Column {
                             // El precio a la izquierda, bajo el nombre (a la derecha partía las líneas de abajo).
                             Text(
-                                "${pesos(r.precio)}/kg",
+                                "${pesos(r.precio)}${r.sufijo}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.leerComo("pagaste ${pesos(r.precio)} el kilo"),
+                                modifier = Modifier.leerComo("pagaste ${pesos(r.precio)} ${r.elUnidad}"),
                             )
                             Text("${veredicto(r.semaforo, r.factor)} · ${fechaCorta(r.fecha)}$lugar")
                             // Contra lo justo, como en el semáforo (contra el mayoreo, un precio justo sonaba a abuso).
                             val justo = r.mayoreo * factorMenudeo(categorias[r.productoId].orEmpty())
                             Text(
-                                "Lo justo$otra era hasta ${pesosRedondo(justo)} el kilo · ${contraJusto(r.precio / justo)} · mayoreo ${pesos(r.mayoreo)}",
+                                "Lo justo$otra era hasta ${pesosRedondo(justo)} ${r.elUnidad} · ${contraJusto(r.precio / justo)} · mayoreo ${pesos(r.mayoreo)}",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -158,7 +158,7 @@ fun PantallaMisPrecios(
         AlertDialog(
             onDismissRequest = { aBorrar = null },
             title = { Text("¿Borrar este precio?") },
-            text = { Text("${r.producto}, ${pesos(r.precio)} el kilo, del ${fechaCorta(r.fecha)}") },
+            text = { Text("${r.producto}, ${pesos(r.precio)} ${r.elUnidad}, del ${fechaCorta(r.fecha)}") },
             confirmButton = {
                 TextButton(onClick = { onBorrar(r.id); aBorrar = null }) { Text("Borrar") }
             },

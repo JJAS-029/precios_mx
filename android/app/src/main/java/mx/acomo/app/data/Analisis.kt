@@ -169,7 +169,7 @@ fun alternativas(producto: Producto, todos: List<Producto>, max: Int = 4): List<
     val grupos = producto.gruposSustitutos()
     if (grupos.isEmpty()) return emptyList()
     return todos.asSequence()
-        .filter { it.nombreBase() != producto.nombreBase() }
+        .filter { it.nombreBase() != producto.nombreBase() && !it.dudoso }
         .mapNotNull { otro ->
             val comunes = otro.gruposSustitutos().keys.intersect(grupos.keys)
             val motivo = comunes.firstOrNull { !it.startsWith("auto:") } ?: comunes.firstOrNull() ?: return@mapNotNull null
@@ -191,7 +191,7 @@ const val UMBRAL_CARO = 15.0
 const val UMBRAL_ALTERNATIVA = -5.0
 
 fun sugerenciasCambio(todos: List<Producto>, max: Int = 3): List<SugerenciaCambio> =
-    todos.mapNotNull { p ->
+    todos.filterNot { it.dudoso }.mapNotNull { p ->
         val r = p.resumen()?.takeIf { it.vsPromedio >= UMBRAL_CARO } ?: return@mapNotNull null
         val alt = alternativas(p, todos).firstOrNull()?.takeIf { it.resumen.vsPromedio <= UMBRAL_ALTERNATIVA }
             ?: return@mapNotNull null

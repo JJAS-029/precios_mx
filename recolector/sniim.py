@@ -68,12 +68,12 @@ SEMANAS_GUARDADAS = 52
 SEMANAS_VIGENCIA = 4         # un precio más viejo que esto no entra al índice
 SEMANAS_CENTRAL_VIGENTE = 8  # una central sin datos en este tiempo sale del índice (seguía apareciendo vacía)
 # Precio atípico: más de ATIPICO_FACTOR veces (o menos de 1/ATIPICO_FACTOR) la mediana nacional del mismo
-# producto esa semana. Suelen ser conversiones a "kg calculado" mal hechas en la fuente (precio por caja o
-# por pieza tomado como precio por kilo).
+# producto, en la misma unidad, esa semana. Suelen ser errores de captura en la fuente.
 ATIPICO_FACTOR = 5.0
 ATIPICO_MIN_MERCADOS = 3     # con menos centrales que esto no hay mediana nacional confiable
 ATIPICO_FACTOR_PROPIO = 3.0  # además debe salirse de la historia de esa central: un precio siempre bajo
                              # (nopal en el centro del país, rábano por manojo) es real, no un error
+DUDOSO_FACTOR = 4.0          # último precio a más de esto de la mediana nacional: "dato dudoso" en la app
 VERSION = 2
 
 
@@ -108,6 +108,19 @@ def _num(texto: str) -> float | None:
         return float(texto.replace("$", "").replace(",", "").strip())
     except ValueError:
         return None
+
+
+def unidad_de(presentacion: str) -> str:
+    """"kg" o "pz" según la presentación comercial del SNIIM.
+
+    Aun pidiendo "Kilogramo (calculado)", el SNIIM no puede pasar a kilos lo que se vende por pieza: para
+    "Ciento", "Docena", "Pieza", "Caja de 24 pzas."... devuelve el precio de UNA pieza. "Caja de 13 kg.",
+    "Kilogramo", "Arpilla de 25 kg"... sí son kilos. Sin presentación (huevo, pollo) se asume kilo.
+    """
+    p = presentacion.lower()
+    if not p or re.search(r"kg|kilo", p):
+        return "kg"
+    return "pz"
 
 
 def parsear(html: bytes) -> list[dict]:
@@ -145,6 +158,7 @@ def parsear(html: bytes) -> list[dict]:
             "categoria": categoria,
             "producto": d.get("Producto", ""),
             "calidad": d.get("Calidad", ""),
+            "unidad": unidad_de(d.get("Presentación", "")),
             "min": _num(d.get("Precio Mín", "")),
             "max": _num(d.get("Precio Max", "")),
             "frec": frec,
@@ -304,6 +318,9 @@ def agregar_semanas(filas: list[dict]) -> tuple[dict, dict]:
 
     semanas: dict[str, dict] = defaultdict(dict)
     for (pid, semana), fs in grupos.items():
+        # Si en la semana hubo filas por kilo y por pieza, mandan las de kilo.
+        unidad = "kg" if any(f.get("unidad", "kg") == "kg" for f in fs) else "pz"
+        fs = [f for f in fs if f.get("unidad", "kg") == unidad]
         mins = [f["min"] for f in fs if f["min"] is not None]
         maxs = [f["max"] for f in fs if f["max"] is not None]
         semanas[pid][semana] = {
@@ -313,6 +330,8 @@ def agregar_semanas(filas: list[dict]) -> tuple[dict, dict]:
             "frec": round(statistics.median(f["frec"] for f in fs), 2),
             "dias": len({f["fecha"] for f in fs}),
         }
+        if unidad == "pz":
+            semanas[pid][semana]["u"] = "pz"
     return semanas, info
 
 
@@ -338,7 +357,11 @@ def guardar_mercado(mid: str, semanas: dict, info: dict, ultima_fecha: str) -> d
     for pid, ps in semanas.items():
         historia = [ps[s] for s in sorted(ps) if s in validas]
         if historia:
-            productos.append({**info[pid], "semanas": historia})
+            # La unidad del producto es la de su última semana; las semanas en otra unidad no se pueden
+            # comparar con ella (la gráfica brincaría de $/pieza a $/kg) y se dejan fuera.
+            unidad = historia[-1].get("u", "kg")
+            historia = [h for h in historia if h.get("u", "kg") == unidad]
+            productos.append({**info[pid], "unidad": unidad, "semanas": historia})
     productos.sort(key=lambda p: (p["categoria"], p["nombre"], p["calidad"]))
     salida = {
         "version": VERSION,
@@ -373,11 +396,12 @@ def depurar_atipicos(mercados: list[dict]) -> int:
     archivos = {m["id"]: DIR_MERCADOS / f"{m['id']}.json" for m in mercados}
     datos = {mid: json.loads(a.read_text(encoding="utf-8")) for mid, a in archivos.items() if a.exists()}
     # (producto, semana) -> {central: precio}
+    # Solo se comparan precios en la misma unidad: un nopal por pieza no es atípico frente a uno por kilo.
     precios: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
     for mid, d in datos.items():
         for p in d["productos"]:
             for s in p["semanas"]:
-                precios[(p["id"], s["semana"])][mid] = s["frec"]
+                precios[(p["id"], s["semana"] + "|" + s.get("u", "kg"))][mid] = s["frec"]
     # Mediana de toda la historia de cada producto en cada central.
     propia = {(mid, p["id"]): statistics.median(s["frec"] for s in p["semanas"])
               for mid, d in datos.items() for p in d["productos"] if p["semanas"]}
@@ -392,7 +416,8 @@ def depurar_atipicos(mercados: list[dict]) -> int:
         cambio = False
         for p in d["productos"]:
             antes = len(p["semanas"])
-            p["semanas"] = [s for s in p["semanas"] if (p["id"], s["semana"], mid) not in quitar]
+            p["semanas"] = [s for s in p["semanas"]
+                            if (p["id"], s["semana"] + "|" + s.get("u", "kg"), mid) not in quitar]
             cambio |= len(p["semanas"]) != antes
         if cambio:
             d["productos"] = [p for p in d["productos"] if p["semanas"]]
@@ -403,12 +428,31 @@ def depurar_atipicos(mercados: list[dict]) -> int:
     return len(quitar)
 
 
+def dudosos(ultimos: dict, unidades: dict) -> dict[str, list[str]]:
+    """{producto: [centrales]} cuyo último precio está a más de DUDOSO_FACTOR de la mediana nacional
+    en la misma unidad. Son precios que la central reporta así semana tras semana (no son picos, el
+    filtro de atípicos no los toca) pero que casi seguro son un error de captura: betabel a $180/kg.
+    """
+    salida: dict[str, list[str]] = {}
+    for pid, por_central in ultimos.items():
+        for unidad in ("kg", "pz"):
+            ps = {m: p for m, p in por_central.items() if unidades.get(pid, {}).get(m, "kg") == unidad}
+            if len(ps) < ATIPICO_MIN_MERCADOS:
+                continue
+            med = statistics.median(ps.values())
+            malos = sorted(m for m, p in ps.items() if not med / DUDOSO_FACTOR <= p <= med * DUDOSO_FACTOR)
+            if malos:
+                salida.setdefault(pid, []).extend(malos)
+    return salida
+
+
 def generar_indice(mercados: list[dict]) -> dict:
     """Catálogo + último precio por producto y mercado (para comparar y elegir mercado)."""
     hoy_iso = semana_iso(date.today() - timedelta(weeks=SEMANAS_VIGENCIA))
     corte_central = semana_iso(date.today() - timedelta(weeks=SEMANAS_CENTRAL_VIGENTE))
     productos: dict[str, dict] = {}
     ultimos: dict[str, dict[str, float]] = defaultdict(dict)
+    unidades: dict[str, dict[str, str]] = defaultdict(dict)   # solo los que van por pieza
     con_datos = []
     ultima_semana = ""
     for m in mercados:
@@ -432,6 +476,8 @@ def generar_indice(mercados: list[dict]) -> dict:
             u = p["semanas"][-1]
             if u["semana"] >= hoy_iso:
                 ultimos[p["id"]][m["id"]] = u["frec"]
+                if u.get("u") == "pz":
+                    unidades[p["id"]][m["id"]] = "pz"
     indice = {
         "version": VERSION,
         "generado": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -441,9 +487,30 @@ def generar_indice(mercados: list[dict]) -> dict:
         "mercados": con_datos,
         "productos": sorted(productos.values(), key=lambda p: (p["nombre"], p["calidad"])),
         "ultimos": ultimos,
+        "unidades": unidades,
+        "dudosos": dudosos(ultimos, unidades),
     }
     escribir_json(INDICE, indice)
     return indice
+
+
+def marcar_dudosos(indice: dict) -> None:
+    """Pone "dudoso": true en los productos de cada central que el índice marcó (y lo quita a los demás),
+    para que la app lo sepa con solo leer el archivo de la central."""
+    for m in indice["mercados"]:
+        archivo = DIR_MERCADOS / f"{m['id']}.json"
+        datos = json.loads(archivo.read_text(encoding="utf-8"))
+        cambio = False
+        for p in datos["productos"]:
+            nuevo = m["id"] in indice["dudosos"].get(p["id"], [])
+            if nuevo != p.get("dudoso", False):
+                cambio = True
+                if nuevo:
+                    p["dudoso"] = True
+                else:
+                    p.pop("dudoso", None)
+        if cambio:
+            escribir_json(archivo, datos)
 
 
 def escribir_json(ruta: Path, datos: dict) -> None:
@@ -517,6 +584,9 @@ def main() -> None:
     quitados = depurar_atipicos(mercados)
     print(f"Atípicos quitados: {quitados}")
     indice = generar_indice(mercados)
+    marcar_dudosos(indice)
+    print(f"Dudosos: {sum(len(v) for v in indice['dudosos'].values())}; "
+          f"por pieza: {sum(len(v) for v in indice['unidades'].values())}")
     print(f"Índice: {len(indice['mercados'])} mercados, {len(indice['productos'])} productos, "
           f"última semana {indice['ultimaSemana']}, {INDICE.stat().st_size / 1024:.0f} KB")
 
