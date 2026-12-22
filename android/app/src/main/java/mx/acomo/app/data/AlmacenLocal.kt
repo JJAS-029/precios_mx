@@ -92,6 +92,23 @@ class AlmacenLocal(
         }.getOrDefault(emptyMap())
         set(v) = prefs.edit().putString(CLAVE_GASOLINERAS, json.encodeToString(v)).apply()
 
+    /** Combustible que usa la persona (Magna, Premium o Diésel): Gasolina abre con él y los avisos lo usan. */
+    var combustible: Combustible
+        get() = Combustible.entries.find { it.name == prefs.getString(CLAVE_COMBUSTIBLE, null) } ?: Combustible.MAGNA
+        set(v) = prefs.edit().putString(CLAVE_COMBUSTIBLE, v.name).apply()
+
+    /** Aviso cuando baja el litro en una gasolinera favorita. */
+    var avisosGasolina: Boolean
+        get() = prefs.getBoolean(CLAVE_AVISOS_GASOLINA, true)
+        set(v) = prefs.edit().putBoolean(CLAVE_AVISOS_GASOLINA, v).apply()
+
+    /** Precio de referencia de cada gasolinera favorita para los avisos: place_id -> precio y fecha. */
+    var referenciasGasolina: Map<String, PrecioReferencia>
+        get() = runCatching {
+            json.decodeFromString<Map<String, PrecioReferencia>>(prefs.getString(CLAVE_REF_GASOLINA, null) ?: "{}")
+        }.getOrDefault(emptyMap())
+        set(v) = prefs.edit().putString(CLAVE_REF_GASOLINA, json.encodeToString(v)).apply()
+
     /** Interruptor general de avisos (Ajustes). */
     var avisos: Boolean
         get() = prefs.getBoolean(CLAVE_AVISOS, true)
@@ -141,6 +158,9 @@ class AlmacenLocal(
         private const val CLAVE_FAVORITOS = "favoritos"
         private const val CLAVE_GASOLINERAS = "gasolineras_favoritas"
         private const val CLAVE_AVISOS = "avisos"
+        private const val CLAVE_COMBUSTIBLE = "combustible"
+        private const val CLAVE_AVISOS_GASOLINA = "avisos_gasolina"
+        private const val CLAVE_REF_GASOLINA = "referencias_gasolina"
         private const val CLAVE_AVISOS_TEMPORADA = "avisos_temporada"
         private const val CLAVE_MES_TEMPORADA = "mes_temporada"
         private const val CLAVE_SEMANA_AVISADA = "semana_avisada"

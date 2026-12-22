@@ -108,6 +108,11 @@ fun PantallaAjustes(
     onVolverASeguir: (String, String) -> Unit,
     avisosTemporada: Boolean,
     onAvisosTemporada: (Boolean) -> Unit,
+    avisosGasolina: Boolean = false,
+    onAvisosGasolina: (Boolean) -> Unit = {},
+    /** Cuántas gasolineras favoritas hay y qué combustible se usa (para explicar el aviso). */
+    gasolineras: Int = 0,
+    combustible: String = "Magna",
     onPermiso: () -> Unit,
     onEstilo: (EstiloColor) -> Unit,
     onModo: (ModoTema) -> Unit,
@@ -159,6 +164,7 @@ fun PantallaAjustes(
                 },
                 avisosTemporada, onAvisosTemporada, onPermiso,
                 onAbrirProducto,
+                avisosGasolina, onAvisosGasolina, gasolineras, combustible,
             )
 
             Titulo("Modo")
@@ -240,6 +246,7 @@ fun PantallaAjustes(
                 val ctx = LocalContext.current
                 OutlinedButton(onClick = { AvisosPrecios.probarAhora(ctx) }) { Text("Probar aviso ahora") }
                 OutlinedButton(onClick = { AvisosPrecios.probarTemporada(ctx) }) { Text("Probar aviso de temporada") }
+                OutlinedButton(onClick = { AvisosPrecios.probarGasolina(ctx) }) { Text("Probar aviso de gasolina") }
             }
 
             Titulo("Fuentes oficiales y aviso")
@@ -325,6 +332,10 @@ private fun SeccionAvisos(
     onAvisosTemporada: (Boolean) -> Unit,
     onPermiso: () -> Unit,
     onAbrirProducto: (String) -> Unit,
+    avisosGasolina: Boolean,
+    onAvisosGasolina: (Boolean) -> Unit,
+    gasolineras: Int,
+    combustible: String,
 ) {
     val contexto = LocalContext.current
     var permiso by remember { mutableStateOf(AvisosPrecios.permisoConcedido(contexto)) }
@@ -357,7 +368,7 @@ private fun SeccionAvisos(
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             // Sin permiso del teléfono: una nota (no un error) con el botón para permitirlas. Los interruptores
             // muestran lo que la persona eligió y se pueden apagar sin dar permiso.
-            if ((avisos || avisosTemporada) && !permiso) {
+            if ((avisos || avisosTemporada || avisosGasolina) && !permiso) {
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -398,6 +409,21 @@ private fun SeccionAvisos(
                 avisosTemporada,
                 onCambiar = { activo ->
                     onAvisosTemporada(activo)
+                    if (activo && !permiso) pedirPermiso()
+                },
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            FilaInterruptor(
+                "Avisarme cuando baje la gasolina",
+                (if (avisosGasolina && !permiso) "En pausa hasta que permitas las notificaciones. " else "") +
+                    when (gasolineras) {
+                        0 -> "Aún no tienes gasolineras favoritas: márcalas con la estrella en Gasolina."
+                        1 -> "En tu gasolinera favorita"
+                        else -> "En tus $gasolineras gasolineras favoritas"
+                    }.let { if (gasolineras == 0) it else "$it, si la $combustible baja 25 centavos o más por litro." },
+                avisosGasolina,
+                onCambiar = { activo ->
+                    onAvisosGasolina(activo)
                     if (activo && !permiso) pedirPermiso()
                 },
                 modifier = Modifier.padding(vertical = 8.dp),

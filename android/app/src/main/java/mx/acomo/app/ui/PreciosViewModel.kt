@@ -28,6 +28,7 @@ import mx.acomo.app.data.Temporada
 import mx.acomo.app.data.Repositorio
 import mx.acomo.app.data.evaluarPrecio
 import mx.acomo.app.data.hoy
+import mx.acomo.app.data.referenciasDeHoy
 import mx.acomo.app.data.nombreVisible
 import mx.acomo.app.ui.theme.EstiloColor
 import mx.acomo.app.ui.theme.ModoTema
@@ -62,6 +63,9 @@ data class EstadoUi(
     /** Gasolineras favoritas: place_id -> nombre. */
     val gasolinerasFavoritas: Map<String, String> = emptyMap(),
     val errorGasolina: String? = null,
+    /** Combustible que usa la persona (se recuerda entre visitas y lo usan los avisos). */
+    val combustible: mx.acomo.app.data.Combustible = mx.acomo.app.data.Combustible.MAGNA,
+    val avisosGasolina: Boolean = true,
 ) {
     val mercadoActual: Mercado? get() = indice?.mercados?.find { it.id == mercado }
 
@@ -88,6 +92,8 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
             gasolinerasFavoritas = almacen.gasolinerasFavoritas,
             avisos = almacen.avisos,
             avisosTemporada = almacen.avisosTemporada,
+            combustible = almacen.combustible,
+            avisosGasolina = almacen.avisosGasolina,
         ),
     )
     val estado: StateFlow<EstadoUi> = _estado.asStateFlow()
@@ -112,6 +118,7 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
             val datos = _estado.value.mercado?.let { repo.mercadoCache(it) }
             val temporada = repo.temporadaCache()
             _estado.update { it.copy(indice = indice, datos = datos, registros = registros, temporada = temporada) }
+            widget()
             actualizar()
         }
     }
@@ -129,6 +136,7 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }.exceptionOrNull()
             _estado.update { it.copy(cargando = false, error = error?.let { mensajeError() }) }
+            widget()
             // Cambia una vez al año; si falla, se queda la copia guardada.
             runCatching { repo.descargarTemporada() }.onSuccess { tem -> _estado.update { it.copy(temporada = tem) } }
         }
@@ -140,14 +148,43 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
         val nuevas = if (id in actuales) actuales - id else actuales + (id to estacion.n)
         almacen.gasolinerasFavoritas = nuevas
         _estado.update { it.copy(gasolinerasFavoritas = nuevas) }
+        // El precio de hoy queda como referencia: se avisa si baja desde aquí.
+        val datos = _estado.value.gasolina
+        almacen.referenciasGasolina = if (datos != null) {
+            referenciasDeHoy(nuevas.keys, almacen.referenciasGasolina, datos, almacen.combustible, hoy())
+        } else {
+            almacen.referenciasGasolina.filterKeys { it in nuevas }
+        }
+        AvisosPrecios.programar(getApplication())
+    }
+
+    fun elegirCombustible(tipo: mx.acomo.app.data.Combustible) {
+        if (tipo == almacen.combustible) return
+        almacen.combustible = tipo
+        _estado.update { it.copy(combustible = tipo) }
+        // Otro combustible, otros precios: las referencias empiezan de nuevo con los de hoy.
+        val datos = _estado.value.gasolina ?: return
+        almacen.referenciasGasolina = referenciasDeHoy(
+            almacen.gasolinerasFavoritas.keys, emptyMap(), datos, tipo, hoy(), reiniciar = true,
+        )
+    }
+
+    fun cambiarAvisosGasolina(activo: Boolean) {
+        almacen.avisosGasolina = activo
+        _estado.update { it.copy(avisosGasolina = activo) }
+        AvisosPrecios.programar(getApplication())
     }
 
     /** Copia guardada al instante; descarga otra si no hay o tiene más de 6 horas (los precios cambian a diario). */
     fun cargarGasolina(forzar: Boolean = false) {
         if (_estado.value.cargandoGasolina) return
+        // Leer la copia (1 MB) tarda un momento: mientras, "cargando" y no "Sin precios de gasolina".
+        val leerCopia = _estado.value.gasolina == null
+        if (leerCopia) _estado.update { it.copy(cargandoGasolina = true) }
         viewModelScope.launch {
-            if (_estado.value.gasolina == null) {
-                repo.gasolinaCache()?.let { g -> _estado.update { it.copy(gasolina = g) } }
+            if (leerCopia) {
+                val copia = repo.gasolinaCache()
+                _estado.update { it.copy(gasolina = copia ?: it.gasolina, cargandoGasolina = false) }
             }
             val horas = repo.horasDeCopia("gasolina.json")
             if (!forzar && _estado.value.gasolina != null && horas != null && horas < 6) return@launch
@@ -178,8 +215,12 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
                 if (_estado.value.mercado == id) _estado.update { it.copy(datos = datos) }
             }.exceptionOrNull()
             _estado.update { it.copy(cargando = false, error = error?.let { mensajeError() }) }
+            widget()
         }
     }
+
+    /** El widget de la pantalla de inicio muestra la central, favoritos y mandado: se redibuja al cambiar. */
+    private fun widget() = mx.acomo.app.WidgetPrecios.actualizar(getApplication())
 
     private fun mensajeError(): String =
         if (_estado.value.datosActuales != null) {
@@ -295,6 +336,7 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
         val nueva = cambio(_estado.value.mandado)
         almacen.mandado = nueva
         _estado.update { it.copy(mandado = nueva) }
+        widget()
     }
 
     // ----- favoritos
@@ -304,6 +346,7 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
         val nuevos = if (producto.id in actuales) actuales - producto.id else actuales + (producto.id to producto.nombreVisible)
         almacen.favoritos = nuevos
         _estado.update { it.copy(favoritos = nuevos) }
+        widget()
     }
 
     // ----- avisos de precios bajos
@@ -319,6 +362,7 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
         if (activo && !almacen.avisos) almacen.avisos = true
         _estado.update { it.copy(seguidos = nuevos, avisos = almacen.avisos) }
         AvisosPrecios.programar(getApplication())
+        widget()
     }
 
     /** Deshacer de "Quitar" en Ajustes. */

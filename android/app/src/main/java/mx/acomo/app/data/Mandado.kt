@@ -47,6 +47,9 @@ data class LineaMandado(
     /** Estimado en mercado o tianguis (mayoreo × factor de menudeo). */
     val subtotalEstimado: Double?
         get() = producto?.let { p -> subtotalMayoreo?.let { it * factorMenudeo(p.categoria) } }
+
+    /** Lo justo por kilo en mercado o tianguis ("hasta $25/kg"). */
+    val justoKg: Double? get() = producto?.let { p -> mayoreoKg?.let { it * factorMenudeo(p.categoria) } }
 }
 
 data class Presupuesto(val lineas: List<LineaMandado>) {
@@ -81,15 +84,21 @@ fun cantidad(kg: Double): String = when {
     else -> "${(kg * 100).roundToInt() / 100.0} kg"
 }
 
-/** Lista en texto para mandar por WhatsApp. */
+/**
+ * Lista en texto para mandar por WhatsApp: quien va al mercado sabe cuánto llevar y hasta cuánto pagar por kilo.
+ * "• 1 kg Jitomate: hasta $25/kg (≈ $25)".
+ */
 fun mandadoTexto(p: Presupuesto, mercado: String): String = buildString {
     appendLine("🛒 Mi mandado")
     p.lineas.forEach { l ->
-        val precio = l.subtotalEstimado?.let { " ≈ ${pesosRedondo(it)}" }.orEmpty()
         val aprox = if (l.articulo.piezas != null) " (≈ ${cantidad(l.articulo.kg)})" else ""
+        val precio = l.justoKg?.let { kg ->
+            ": hasta ${pesosRedondo(kg)}/kg" + (l.subtotalEstimado?.let { " (≈ ${pesosRedondo(it)})" }.orEmpty())
+        }.orEmpty()
         appendLine("• ${cantidad(l.articulo)} ${l.producto?.nombreVisible ?: l.articulo.nombre}$aprox$precio")
     }
     appendLine()
     appendLine("Total aproximado: ${pesosRedondo(p.totalEstimado)}")
-    append("(Estimado con precios de mayoreo de $mercado, app ¿A cómo?)")
+    appendLine("Si te piden más del \"hasta\" por kilo, está caro.")
+    append("(Precios justos de mercado o tianguis, calculados con el mayoreo oficial de $mercado. App ¿A cómo?)")
 }

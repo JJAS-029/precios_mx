@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.AlertDialog
@@ -312,7 +313,11 @@ private fun TarjetaTotal(p: mx.acomo.app.data.Presupuesto, n: Int, mercado: Stri
             }
             Spacer(Modifier.height(12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onCompartir, colors = colores, border = borde, shapes = ButtonDefaults.shapes()) { Text("Compartir") }
+                OutlinedButton(onClick = onCompartir, colors = colores, border = borde, shapes = ButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Share, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Compartir")
+                }
                 OutlinedButton(onClick = onGuardar, colors = colores, border = borde, shapes = ButtonDefaults.shapes()) { Text("Guardar lista") }
             }
         }

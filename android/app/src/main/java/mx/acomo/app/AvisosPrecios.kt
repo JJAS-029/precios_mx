@@ -26,6 +26,8 @@ import mx.acomo.app.data.textoAviso
 import mx.acomo.app.data.empiezan
 import mx.acomo.app.data.mesActual
 import mx.acomo.app.data.textoTemporada
+import mx.acomo.app.data.revisarGasolineras
+import mx.acomo.app.data.textoAvisoGasolina
 import java.util.concurrent.TimeUnit
 
 /**
@@ -38,7 +40,11 @@ object AvisosPrecios {
     internal const val CANAL_TEMPORADA = "temporada"
     internal const val ID_BAJADAS = 1
     internal const val ID_TEMPORADA = 2
+    internal const val CANAL_GASOLINA = "gasolina"
+    internal const val ID_GASOLINA = 3
     const val EXTRA_PRODUCTO = "producto"
+    /** Abre la app en una pestaña ("gasolina"). */
+    const val EXTRA_PESTANA = "pestana"
 
     /**
      * Programa o cancela la revisión: hace falta si hay productos seguidos con avisos activos, o si está
@@ -49,7 +55,8 @@ object AvisosPrecios {
         val wm = WorkManager.getInstance(contexto)
         val bajadas = almacen.avisos && almacen.seguidos.isNotEmpty()
         val temporada = almacen.avisosTemporada && permisoConcedido(contexto)
-        if (!bajadas && !temporada) {
+        val gasolina = avisosGasolinaActivos(contexto)
+        if (!bajadas && !temporada && !gasolina) {
             wm.cancelUniqueWork(TRABAJO)
             return
         }
@@ -71,6 +78,19 @@ object AvisosPrecios {
         WorkManager.getInstance(contexto).enqueue(OneTimeWorkRequestBuilder<RevisarPrecios>().build())
     }
 
+    /** Hay gasolineras favoritas, el aviso está encendido y se puede notificar (si no, no se descarga en balde). */
+    fun avisosGasolinaActivos(contexto: Context): Boolean {
+        val almacen = AlmacenLocal.de(contexto)
+        return almacen.avisosGasolina && almacen.gasolinerasFavoritas.isNotEmpty() && permisoConcedido(contexto)
+    }
+
+    /** Solo pruebas: sube 50 ¢ la referencia guardada, para que el precio de hoy cuente como bajada. */
+    fun probarGasolina(contexto: Context) {
+        val almacen = AlmacenLocal.de(contexto)
+        almacen.referenciasGasolina = almacen.referenciasGasolina.mapValues { (_, r) -> r.copy(precio = r.precio + 0.5) }
+        WorkManager.getInstance(contexto).enqueue(OneTimeWorkRequestBuilder<RevisarPrecios>().build())
+    }
+
     fun permisoConcedido(contexto: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(contexto, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -82,6 +102,7 @@ object AvisosPrecios {
         productoId: String?,
         canal: String = CANAL_BAJADAS,
         id: Int = ID_BAJADAS,
+        pestana: String? = null,
     ) {
         if (!permisoConcedido(contexto)) return
         val nm = contexto.getSystemService(NotificationManager::class.java)
@@ -95,9 +116,15 @@ object AvisosPrecios {
                 description = "Un aviso al mes cuando empieza la temporada de algún producto"
             },
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CANAL_GASOLINA, "Gasolina que bajó", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Avisos cuando baja el litro en tus gasolineras favoritas"
+            },
+        )
         val abrir = Intent(contexto, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             productoId?.let { putExtra(EXTRA_PRODUCTO, it) }
+            pestana?.let { putExtra(EXTRA_PESTANA, it) }
         }
         val pendiente = PendingIntent.getActivity(
             contexto, id, abrir, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -123,10 +150,30 @@ object AvisosPrecios {
 class RevisarPrecios(contexto: Context, params: WorkerParameters) : CoroutineWorker(contexto, params) {
     override suspend fun doWork(): Result {
         val almacen = AlmacenLocal.de(applicationContext)
-        val mercado = almacen.mercado ?: return Result.success()
         val repo = Repositorio.de(applicationContext)
+        if (AvisosPrecios.avisosGasolinaActivos(applicationContext)) revisarGasolina(almacen, repo)
+        val mercado = almacen.mercado ?: return Result.success()
         if (almacen.avisosTemporada) revisarTemporada(almacen, repo, mercado)
-        return revisarBajadas(almacen, repo, mercado)
+        val resultado = revisarBajadas(almacen, repo, mercado)
+        // El widget muestra los precios recién descargados.
+        WidgetPrecios.actualizar(applicationContext)
+        return resultado
+    }
+
+    /** Gasolineras favoritas: si el litro bajó 25 ¢ o más desde la referencia, avisa. */
+    private suspend fun revisarGasolina(almacen: AlmacenLocal, repo: Repositorio) {
+        val datos = runCatching { repo.descargarGasolina() }.getOrNull() ?: return
+        val tipo = almacen.combustible
+        val (bajadas, referencias) = revisarGasolineras(
+            almacen.gasolinerasFavoritas, almacen.referenciasGasolina, datos, tipo, java.time.LocalDate.now().toString(),
+        )
+        almacen.referenciasGasolina = referencias
+        if (bajadas.isEmpty()) return
+        val (titulo, lineas) = textoAvisoGasolina(bajadas, tipo)
+        AvisosPrecios.notificar(
+            applicationContext, titulo, lineas, null,
+            canal = AvisosPrecios.CANAL_GASOLINA, id = AvisosPrecios.ID_GASOLINA, pestana = "gasolina",
+        )
     }
 
     /** Una vez al mes: productos que empiezan temporada en el mercado del usuario. */

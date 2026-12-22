@@ -125,10 +125,13 @@ fun PantallaGasolina(
     onRecargar: () -> Unit = onCargar,
     /** Avisa si se está viendo el mapa (para no poner el anuncio debajo). */
     onVistaMapa: (Boolean) -> Unit = {},
+    /** Combustible guardado: la pantalla abre con él y avisa cuando se elige otro. */
+    combustible: Combustible = Combustible.MAGNA,
+    onCombustible: (Combustible) -> Unit = {},
 ) {
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
-    var tipo by rememberSaveable { mutableStateOf(Combustible.MAGNA) }
+    var tipo by rememberSaveable { mutableStateOf(combustible) }
     var radio by rememberSaveable { mutableStateOf(5.0) }
     var porCercania by rememberSaveable { mutableStateOf(false) }
     // Punto de búsqueda: la ubicación del teléfono si hay permiso; si no, la ciudad de la central elegida.
@@ -288,7 +291,7 @@ fun PantallaGasolina(
         val filtros: @Composable () -> Unit = {
             Column {
                 SelectorUnico(
-                    Combustible.entries.map { it.nombre }, Combustible.entries.indexOf(tipo), { tipo = Combustible.entries[it] },
+                    Combustible.entries.map { it.nombre }, Combustible.entries.indexOf(tipo), { tipo = Combustible.entries[it]; onCombustible(tipo) },
                     Modifier.padding(top = 8.dp),
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp).selectableGroup()) {

@@ -1,6 +1,6 @@
 # ¿A cómo? — Documento para revisión de UI, UX, accesibilidad y usabilidad
 
-Versión de la app revisada: 0.6.4 (versionCode 15); después de la ronda 5 la app está en 0.6.5 (versionCode 16), con las correcciones de `informes/informe_consolidado_ronda5.md` (las capturas siguen siendo de 0.6.4). Android, Kotlin + Jetpack Compose, Material 3 Expressive.
+Versión de la app revisada: 0.6.4 (versionCode 15); después de la ronda 5 la app pasó a 0.6.5 (versionCode 16), con las correcciones de `informes/informe_consolidado_ronda5.md`, y luego a 0.6.6 (versionCode 17) con avisos de gasolina, mandado para compartir con precios justos y widget (las capturas siguen siendo de 0.6.4). Android, Kotlin + Jetpack Compose, Material 3 Expressive.
 Capturas: `diseno/revision_ux/capturas/ronda5/` (720×1600 de un teléfono de 1080×2400; el emulador usa reloj de
 12 h). Código de la interfaz:
 `android/app/src/main/java/mx/acomo/app/ui/` y `android/app/src/main/java/mx/acomo/app/MainActivity.kt`.

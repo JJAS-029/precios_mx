@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Producto a abrir desde una notificación; se consume una sola vez (no en recreaciones).
         val productoInicial = if (savedInstanceState == null) intent.getStringExtra(AvisosPrecios.EXTRA_PRODUCTO) else null
+        val pestanaInicial = if (savedInstanceState == null) intent.getStringExtra(AvisosPrecios.EXTRA_PESTANA) else null
         setContent {
             val vm: PreciosViewModel = viewModel()
             val estado by vm.estado.collectAsStateWithLifecycle()
@@ -94,7 +95,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = estilo, navigationBarStyle = estilo)
             }
             TemaAcomo(estilo = estado.estilo, modo = estado.modo, plus = estado.plus) {
-                App(vm, productoInicial)
+                App(vm, productoInicial, pestanaInicial)
             }
         }
     }
@@ -137,9 +138,10 @@ private fun DetalleNoDisponible(cargando: Boolean, onVolver: () -> Unit, onCambi
 private const val DETALLE = "detalle/"
 
 @Composable
-private fun App(vm: PreciosViewModel, productoInicial: String?) {
+private fun App(vm: PreciosViewModel, productoInicial: String?, pestanaInicial: String? = null) {
     val estado by vm.estado.collectAsStateWithLifecycle()
-    var pestana by rememberSaveable { mutableStateOf(Pestana.PRECIOS) }
+    // Desde el aviso de gasolina se abre directo en Gasolina.
+    var pestana by rememberSaveable { mutableStateOf(Pestana.entries.find { it.name.equals(pestanaInicial, true) } ?: Pestana.PRECIOS) }
     // Pila de pantallas encima de la pestaña; "atrás" quita la de arriba (p. ej. vuelve al producto anterior).
     val pila = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
         mutableStateListOf<String>()
@@ -306,6 +308,10 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                             onVolverASeguir = vm::volverASeguir,
                             avisosTemporada = estado.avisosTemporada,
                             onAvisosTemporada = vm::cambiarAvisosTemporada,
+                            avisosGasolina = estado.avisosGasolina,
+                            onAvisosGasolina = vm::cambiarAvisosGasolina,
+                            gasolineras = estado.gasolinerasFavoritas.size,
+                            combustible = estado.combustible.nombre,
                             onPermiso = vm::permisoNotificacionesCambio,
                             onEstilo = vm::elegirEstilo,
                             onModo = vm::elegirModo,
@@ -366,6 +372,8 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
                                 onCargar = { vm.cargarGasolina(forzar = estado.errorGasolina != null) },
                                 onRecargar = { vm.cargarGasolina(forzar = true) },
                                 onVistaMapa = { gasEnMapa = it },
+                                combustible = estado.combustible,
+                                onCombustible = vm::elegirCombustible,
                             )
                         }
                     }

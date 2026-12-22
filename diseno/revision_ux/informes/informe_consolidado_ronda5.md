@@ -105,6 +105,20 @@ Al revisar el informe se vio que estos hallazgos no estaban corregidos ni rebati
   el mapa) a un botón sobre el mapa, bajo "Buscar en esta zona". El aviso del carrito dura unos 4 s en vez de
   10 s para no tapar las tarjetas de abajo (el mismo botón deshace; con TalkBack Android alarga el aviso).
 
+### Funciones nuevas (0.6.6)
+
+- Avisos de gasolina: si el litro baja 25 ¢ o más en una gasolinera favorita (contra el último precio avisado o
+  el más alto visto desde entonces), llega una notificación que abre Gasolina. Interruptor en Ajustes > Avisos.
+  La app recuerda el combustible elegido (Magna, Premium o Diésel) y lo usa para los avisos.
+- Mandado para compartir: cada producto lleva "hasta $X/kg" además del estimado, y una línea para quien va a
+  comprar ("Si te piden más del 'hasta' por kilo, está caro"). El botón Compartir tiene icono.
+- Widget "Precios de hoy" (3×2, se puede agrandar): 3 productos (favoritos, con aviso, del mandado o los más
+  baratos) con lo justo por kilo y la flecha de la semana; tocar un renglón abre ese producto. Colores para
+  modo claro y oscuro; TalkBack lee cada renglón completo ("Ajo Morado, hasta 135 pesos el kilo, bajó 5% esta
+  semana"). Se actualiza al abrir la app, al cambiar favoritos o mandado, con la revisión de cada 12 h y al
+  actualizar la app.
+- De paso: al abrir Gasolina en frío ya no aparece "Sin precios de gasolina" mientras se lee la copia guardada.
+
 ## DECIDIR
 
 Ninguno.
