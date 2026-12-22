@@ -2,12 +2,25 @@ name: Actualizar precios SNIIM
 
 on:
   schedule:
-    # Miércoles 15:00 UTC (09:00 hora del centro de México)
-    - cron: "0 15 * * 3"
-  workflow_dispatch: {}
+    # Sábado 15:00 UTC (09:00 hora del centro de México): la semana de lunes a viernes ya está completa.
+    # (Antes corría el miércoles y "esta semana" quedaba con 3 días.)
+    - cron: "0 15 * * 6"
+    # Domingo, de respaldo: GitHub a veces se salta corridas programadas; si no hay nada nuevo no publica.
+    - cron: "0 15 * * 0"
+  workflow_dispatch:
+    inputs:
+      desde:
+        description: "Fecha inicial AAAA-MM-DD para volver a bajar historial (vacío = últimas semanas)"
+        required: false
+        default: ""
+      fuentes:
+        description: "Qué bajar: frutas huevo pollo"
+        required: false
+        default: "frutas huevo pollo"
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   # No chocar con la actualización diaria de gasolina, que también hace push.
@@ -27,8 +40,19 @@ jobs:
 
       - run: pip install -r requirements.txt
 
-      - name: Descargar últimos 14 días y regenerar JSON
-        run: python recolector/sniim.py
+      - name: Descargar del SNIIM y regenerar JSON
+        env:
+          DESDE: ${{ inputs.desde }}
+          FUENTES: ${{ inputs.fuentes }}
+        run: |
+          if [ -n "$DESDE" ]; then
+            python recolector/sniim.py --desde "$DESDE" --fuentes $FUENTES
+          else
+            python recolector/sniim.py
+          fi
+
+      - name: Validar antes de publicar
+        run: python recolector/validar.py precios
 
       - name: Guardar cambios
         run: |
@@ -41,4 +65,17 @@ jobs:
             git commit -m "datos: actualización SNIIM $(date -u +%F)"
             git pull --rebase
             git push
+          fi
+
+      - name: Avisar si falló
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          titulo="Falló la actualización de precios del SNIIM"
+          if [ -z "$(gh issue list --state open --search "$titulo in:title" --json number --jq '.[].number')" ]; then
+            gh issue create --title "$titulo" --body "La corrida del $(date -u +%F) falló y no se publicaron datos nuevos. Detalle: $URL"
+          else
+            echo "Ya hay un aviso abierto"
           fi

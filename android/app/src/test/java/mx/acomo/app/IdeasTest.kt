@@ -13,6 +13,7 @@ import mx.acomo.app.data.mandadoTexto
 import mx.acomo.app.data.presupuesto
 import mx.acomo.app.data.productosWidget
 import mx.acomo.app.data.referenciasDeHoy
+import mx.acomo.app.data.resumen
 import mx.acomo.app.data.revisarGasolineras
 import mx.acomo.app.data.textoAvisoGasolina
 import org.junit.Assert.assertEquals
@@ -99,5 +100,19 @@ class IdeasTest {
         val texto = mandadoTexto(p, "Toluca")
         assertTrue(texto, texto.contains("• 2 kg Jitomate saladette: hasta $30/kg (≈ $60)"))
         assertTrue(texto.contains("Total aproximado: $60"))
+    }
+
+    @Test fun semanaPasadaSoloSiEsLaAnterior() {
+        // Dato anterior de hace 23 semanas: no hay "contra la semana pasada" y el promedio usa solo las recientes.
+        val viejo = Producto(
+            id = "m", nombre = "Mango Indio", calidad = "", categoria = "Frutas",
+            semanas = listOf(PrecioSemana("2026-W26", null, null, 10.0, 5), PrecioSemana("2026-W49", null, null, 36.7, 5)),
+        )
+        val r = viejo.resumen()!!
+        assertEquals(null, r.cambioSemanal)
+        assertEquals(36.7, r.promedio8, 1e-9)
+        // Semanas seguidas, aunque crucen de año: sí compara.
+        val seguido = viejo.copy(semanas = listOf(PrecioSemana("2025-W52", null, null, 10.0, 5), PrecioSemana("2026-W01", null, null, 11.0, 5)))
+        assertEquals(10.0, seguido.resumen()!!.cambioSemanal!!, 1e-9)
     }
 }

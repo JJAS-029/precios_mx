@@ -105,9 +105,14 @@ data class Resumen(
 fun Producto.resumen(): Resumen? {
     val s = serie()
     val actual = s.lastOrNull() ?: return null
+    // "Contra la semana pasada" solo si el dato anterior es de verdad de la semana pasada: antes se comparaba
+    // contra el anterior aunque fuera de hace meses (mango en Guadalajara: semana 26 contra la 49, +267%).
     val anterior = s.getOrNull(s.size - 2)
+        ?.takeIf { lunesDeSemana(it.semana).plusWeeks(1) == lunesDeSemana(actual.semana) }
     val cambio = anterior?.let { (actual.frec / it.frec - 1) * 100 }
-    val ult8 = s.takeLast(8)
+    // Lo normal: las semanas con dato dentro de las últimas 8 por fecha (no los últimos 8 datos, que podían
+    // abarcar medio año).
+    val ult8 = serieUltimas(8)
     return Resumen(actual, cambio, ult8.sumOf { it.frec } / ult8.size)
 }
 

@@ -26,8 +26,8 @@ android {
         applicationId = "mx.acomo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.6.6"
+        versionCode = 18
+        versionName = "0.6.7"
 
         // Carpeta de datos generada por el recolector (GitHub Actions).
         buildConfigField(

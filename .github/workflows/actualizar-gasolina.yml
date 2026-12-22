@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   # No chocar con la actualización semanal del SNIIM, que también hace push.
@@ -30,6 +31,9 @@ jobs:
       - name: Descargar precios vigentes (CNE)
         run: python recolector/gasolina.py
 
+      - name: Validar antes de publicar
+        run: python recolector/validar.py gasolina
+
       - name: Guardar cambios
         run: |
           git config user.name "github-actions[bot]"
@@ -41,4 +45,21 @@ jobs:
             git commit -m "datos: gasolina $(date -u +%F)"
             git pull --rebase
             git push
+          fi
+
+      # Corre a diario: también vigila que la actualización semanal del SNIIM no se haya quedado atrás.
+      - name: Revisar que los precios del SNIIM estén al día
+        run: python recolector/validar.py frescura
+
+      - name: Avisar si falló
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          titulo="Falló la actualización diaria de datos"
+          if [ -z "$(gh issue list --state open --search "$titulo in:title" --json number --jq '.[].number')" ]; then
+            gh issue create --title "$titulo" --body "La corrida del $(date -u +%F) falló (gasolina o vigilancia del SNIIM). Detalle: $URL"
+          else
+            echo "Ya hay un aviso abierto"
           fi

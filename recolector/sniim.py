@@ -66,6 +66,14 @@ RADIO_POLLO_KM = 200
 TAMANO_BLOQUE_DIAS = 31      # días por petición en cargas históricas
 SEMANAS_GUARDADAS = 52
 SEMANAS_VIGENCIA = 4         # un precio más viejo que esto no entra al índice
+SEMANAS_CENTRAL_VIGENTE = 8  # una central sin datos en este tiempo sale del índice (seguía apareciendo vacía)
+# Precio atípico: más de ATIPICO_FACTOR veces (o menos de 1/ATIPICO_FACTOR) la mediana nacional del mismo
+# producto esa semana. Suelen ser conversiones a "kg calculado" mal hechas en la fuente (precio por caja o
+# por pieza tomado como precio por kilo).
+ATIPICO_FACTOR = 5.0
+ATIPICO_MIN_MERCADOS = 3     # con menos centrales que esto no hay mediana nacional confiable
+ATIPICO_FACTOR_PROPIO = 3.0  # además debe salirse de la historia de esa central: un precio siempre bajo
+                             # (nopal en el centro del país, rábano por manojo) es real, no un error
 VERSION = 2
 
 
@@ -165,6 +173,10 @@ def descargar_huevo(mercado_id: str, inicio: date, fin: date, sesion: requests.S
                 c = [x.get_text(" ", strip=True) for x in tr.find_all("td")]
                 # Fecha | Producto | Presentación | Frecuente | Mínimo | Máximo
                 if len(c) != 6 or not re.fullmatch(r"\d{2}/\d{2}/\d{4}", c[0]):
+                    continue
+                # Algunas centrales reportan también el precio de menudeo: antes se mezclaba con el de mayoreo
+                # (mediana de los dos) y la app le volvía a sumar el margen de menudeo.
+                if slug(c[2]) != "mayoreo":
                     continue
                 fecha = datetime.strptime(c[0], "%d/%m/%Y").date()
                 frec = _num(c[3])
@@ -342,9 +354,59 @@ def guardar_mercado(mid: str, semanas: dict, info: dict, ultima_fecha: str) -> d
     return salida
 
 
+def atipicos(precios: dict[str, float]) -> set[str]:
+    """Centrales cuyo precio está fuera de [mediana / ATIPICO_FACTOR, mediana × ATIPICO_FACTOR].
+
+    [precios] es {id de central: precio} de un producto en una semana.
+    """
+    if len(precios) < ATIPICO_MIN_MERCADOS:
+        return set()
+    mediana = statistics.median(precios.values())
+    return {m for m, p in precios.items() if not (mediana / ATIPICO_FACTOR <= p <= mediana * ATIPICO_FACTOR)}
+
+
+def depurar_atipicos(mercados: list[dict]) -> int:
+    """Quita de los archivos de cada central las semanas con precio atípico. Devuelve cuántas quitó.
+
+    Atípico = lejos de la mediana nacional de esa semana Y lejos de la propia historia de la central.
+    """
+    archivos = {m["id"]: DIR_MERCADOS / f"{m['id']}.json" for m in mercados}
+    datos = {mid: json.loads(a.read_text(encoding="utf-8")) for mid, a in archivos.items() if a.exists()}
+    # (producto, semana) -> {central: precio}
+    precios: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
+    for mid, d in datos.items():
+        for p in d["productos"]:
+            for s in p["semanas"]:
+                precios[(p["id"], s["semana"])][mid] = s["frec"]
+    # Mediana de toda la historia de cada producto en cada central.
+    propia = {(mid, p["id"]): statistics.median(s["frec"] for s in p["semanas"])
+              for mid, d in datos.items() for p in d["productos"] if p["semanas"]}
+
+    def fuera_de_su_historia(pid: str, sem: str, mid: str) -> bool:
+        m = propia[(mid, pid)]
+        return not (m / ATIPICO_FACTOR_PROPIO <= precios[(pid, sem)][mid] <= m * ATIPICO_FACTOR_PROPIO)
+
+    quitar = {(pid, sem, mid) for (pid, sem), ps in precios.items() for mid in atipicos(ps)
+              if fuera_de_su_historia(pid, sem, mid)}
+    for mid, d in datos.items():
+        cambio = False
+        for p in d["productos"]:
+            antes = len(p["semanas"])
+            p["semanas"] = [s for s in p["semanas"] if (p["id"], s["semana"], mid) not in quitar]
+            cambio |= len(p["semanas"]) != antes
+        if cambio:
+            d["productos"] = [p for p in d["productos"] if p["semanas"]]
+            escribir_json(archivos[mid], d)
+    for pid, sem, mid in sorted(quitar)[:15]:
+        print(f"  atípico quitado: {pid} {sem} central {mid}: {precios[(pid, sem)][mid]} "
+              f"(mediana {statistics.median(precios[(pid, sem)].values()):.2f})")
+    return len(quitar)
+
+
 def generar_indice(mercados: list[dict]) -> dict:
     """Catálogo + último precio por producto y mercado (para comparar y elegir mercado)."""
     hoy_iso = semana_iso(date.today() - timedelta(weeks=SEMANAS_VIGENCIA))
+    corte_central = semana_iso(date.today() - timedelta(weeks=SEMANAS_CENTRAL_VIGENTE))
     productos: dict[str, dict] = {}
     ultimos: dict[str, dict[str, float]] = defaultdict(dict)
     con_datos = []
@@ -359,6 +421,9 @@ def generar_indice(mercados: list[dict]) -> dict:
         if not any(p["categoria"] not in ("Huevo", "Pollo") for p in datos["productos"]):
             continue
         sem = datos["semanas"][-1] if datos["semanas"] else ""
+        if sem < corte_central:
+            print(f"  {m['ciudad']} ({m['id']}): sin datos desde {sem or 'nunca'}, fuera del índice")
+            continue
         con_datos.append({**m, "ultimaSemana": sem, "ultimaFecha": datos.get("ultimaFecha", ""),
                           "productos": len(datos["productos"])})
         ultima_semana = max(ultima_semana, sem)
@@ -408,14 +473,23 @@ def main() -> None:
         pollo = descargar_pollo(desde, args.hasta, sesion) if "pollo" in args.fuentes else {}
         if pollo:
             print("Pollo: " + ", ".join(f"{r} ({len(fs)} filas)" for r, fs in pollo.items()))
+        fallidos: list[str] = []
+        filas_frutas = 0
         for m in elegidos:
             filas: list[dict] = []
             inicio = desde
-            while "frutas" in args.fuentes and inicio <= args.hasta:
-                fin = min(inicio + timedelta(days=TAMANO_BLOQUE_DIAS - 1), args.hasta)
-                filas += descargar(m["id"], inicio, fin, sesion)
-                inicio = fin + timedelta(days=1)
-                time.sleep(1)  # ser amables con el servidor
+            try:
+                while "frutas" in args.fuentes and inicio <= args.hasta:
+                    fin = min(inicio + timedelta(days=TAMANO_BLOQUE_DIAS - 1), args.hasta)
+                    filas += descargar(m["id"], inicio, fin, sesion)
+                    inicio = fin + timedelta(days=1)
+                    time.sleep(1)  # ser amables con el servidor
+            except RuntimeError as e:
+                # Antes un solo mercado caído tiraba la corrida entera y se perdía la semana de todos.
+                print(f"  ERROR {m['ciudad']} ({m['id']}): {e}; se conservan sus datos anteriores", file=sys.stderr)
+                fallidos.append(m["id"])
+                continue
+            filas_frutas += len(filas)
             if "huevo" in args.fuentes:
                 filas += descargar_huevo(m["id"], desde, args.hasta, sesion)
             if pollo and (region := region_pollo(m)):
@@ -434,6 +508,14 @@ def main() -> None:
             print(f"{m['ciudad']} ({m['id']}): {len(filas)} filas -> "
                   f"{len(salida['productos'])} productos, {len(salida['semanas'])} semanas")
 
+        if "frutas" in args.fuentes and elegidos and filas_frutas == 0:
+            # Ninguna fila en ninguna central: casi seguro el SNIIM cambió su página. No publicar.
+            sys.exit("ERROR: el SNIIM no devolvió ningún precio de frutas y hortalizas (¿cambió la página?)")
+        if len(fallidos) > max(3, len(elegidos) // 10):
+            sys.exit(f"ERROR: fallaron {len(fallidos)} de {len(elegidos)} centrales: {', '.join(fallidos)}")
+
+    quitados = depurar_atipicos(mercados)
+    print(f"Atípicos quitados: {quitados}")
     indice = generar_indice(mercados)
     print(f"Índice: {len(indice['mercados'])} mercados, {len(indice['productos'])} productos, "
           f"última semana {indice['ultimaSemana']}, {INDICE.stat().st_size / 1024:.0f} KB")

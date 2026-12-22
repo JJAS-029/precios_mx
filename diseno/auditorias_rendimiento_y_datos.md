@@ -67,3 +67,30 @@ igual a lo guardado); en el país va de 52 (Iztapalapa) a 90 (Cd. Juárez). Pero
 El propio SNIIM publica menudeo de huevo (Iztapalapa, nov: 1.14–1.26 × mayoreo): sirve para el ×1.25.
 PROFECO ("Quién es Quién en los Precios") publica precios al público de frutas y verduras por ciudad; podría
 calibrar el ×1.5 por producto (falta confirmar el formato de sus datos abiertos).
+
+## Corregido (21 dic 2026, app 0.6.7)
+
+**Recolector**
+- Huevo: solo la fila "Mayoreo" (`sniim.py`, `descargar_huevo`); se volvió a bajar un año de huevo para
+  limpiar el historial mezclado.
+- Corre el sábado 09:00 (semana lunes–viernes completa) y el domingo de respaldo
+  (`actualizar-precios.yml`). Para volver a bajar historial: "Run workflow" con `desde` y `fuentes`.
+- Precios atípicos: `depurar_atipicos` quita una semana solo si el precio está a más de 5× (o menos de 1/5)
+  de la mediana nacional del producto esa semana (con al menos 3 centrales) **y** a más de 3× de la propia
+  historia de esa central. Con solo la regla nacional (4×) se quitaban 1,337 semanas, casi todas precios
+  regionales reales o en otra unidad (nopal, rábano, cilantro); con la doble regla se quitan 12 (uva a $15 en
+  Aguascalientes, limón a $2 en Oxkutzcab, elote a $49 en 172…).
+- Pendiente: algunas centrales reportan de forma constante en otra unidad (nopal en Iztapalapa ≈ $1–2, por
+  pieza; betabel en la 110 a $120–180, por caja; aguacate pagua en la 40 ≈ $7). No son picos, así que el
+  filtro no los toca; hace falta revisar la columna de presentación del SNIIM por central.
+- Una central que falla ya no tumba la corrida; si fallan más de 3 (o más del 10 %), o el SNIIM no devuelve
+  ninguna fila, la corrida falla sin publicar.
+- Centrales sin datos en 8 semanas salen del índice (Oxkutzcab).
+- `recolector/validar.py` corre antes de publicar (centrales ≥ 35, gasolineras ≥ 12,000, caída < 20 %
+  contra lo publicado, frescura); la corrida diaria de gasolina también vigila que el SNIIM no se quede atrás.
+  Si algo falla, el workflow abre un issue "Falló la actualización…" (uno solo mientras siga abierto).
+
+**App**
+- "Contra la semana pasada" solo si el dato anterior es de la semana anterior; "lo normal" usa las semanas
+  dentro de las últimas 8 por fecha.
+- Descargas con `If-None-Match` (ETag): si el archivo no cambió, GitHub responde 304 sin mandarlo.

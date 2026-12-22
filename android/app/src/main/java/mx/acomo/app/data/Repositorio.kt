@@ -46,28 +46,46 @@ class Repositorio(
     }
 
     private suspend inline fun <reified T> descargar(ruta: String): T = withContext(Dispatchers.IO) {
-        val texto = descargarTexto(urlBase + ruta)
-        val datos = json.decodeFromString<T>(texto) // valida antes de guardar
         val destino = archivo(ruta)
+        val etiqueta = File(destino.path + ".etag")
+        // Si ya hay copia, se pregunta si cambió: sin cambios, el servidor responde 304 sin mandar el archivo
+        // (la gasolina, 320 KB, cambia una vez al día y la revisión en segundo plano corre dos veces).
+        val previa = etiqueta.takeIf { destino.exists() && it.exists() }?.readText()?.trim()
+        val respuesta = descargarTexto(urlBase + ruta, previa)
+        if (respuesta == null) {
+            // Sin cambios: la copia se da por revisada ahora (cuenta para "descargar si tiene más de 6 h").
+            destino.setLastModified(System.currentTimeMillis())
+            // Si la copia se dañó, sin etiqueta la próxima vez se baja completa.
+            return@withContext runCatching { json.decodeFromString<T>(destino.readText()) }
+                .onFailure { etiqueta.delete() }
+                .getOrThrow()
+        }
+        val (texto, nueva) = respuesta
+        val datos = json.decodeFromString<T>(texto) // valida antes de guardar
         destino.parentFile?.mkdirs()
         val tmp = File(destino.path + ".tmp")
         tmp.writeText(texto)
         tmp.renameTo(destino)
+        if (nueva != null) etiqueta.writeText(nueva) else etiqueta.delete()
         datos
     }
 
     private fun archivo(ruta: String) = File(dirCache, ruta)
 
-    private fun descargarTexto(url: String): String {
+    /** Texto y ETag del archivo; null si no cambió desde [etiqueta] (respuesta 304). */
+    private fun descargarTexto(url: String, etiqueta: String?): Pair<String, String?>? {
         val conexion = URL(url).openConnection() as HttpURLConnection
         try {
             conexion.connectTimeout = 15_000
             conexion.readTimeout = 30_000
+            conexion.useCaches = false
             conexion.setRequestProperty("Accept-Encoding", "gzip")
+            etiqueta?.let { conexion.setRequestProperty("If-None-Match", it) }
             val codigo = conexion.responseCode
+            if (codigo == HttpURLConnection.HTTP_NOT_MODIFIED && etiqueta != null) return null
             check(codigo == 200) { "El servidor respondió $codigo" }
             val flujo = if (conexion.contentEncoding == "gzip") GZIPInputStream(conexion.inputStream) else conexion.inputStream
-            return flujo.bufferedReader().use { it.readText() }
+            return flujo.bufferedReader().use { it.readText() } to conexion.getHeaderField("ETag")
         } finally {
             conexion.disconnect()
         }
