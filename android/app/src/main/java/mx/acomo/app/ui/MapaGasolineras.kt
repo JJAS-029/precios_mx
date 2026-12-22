@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -110,6 +112,8 @@ fun MapaGasolineras(
     onVerLista: (() -> Unit)? = null,
     /** Al mover el mapa lejos del centro: buscar gasolineras alrededor del nuevo punto. */
     onBuscarAqui: ((Pair<Double, Double>) -> Unit)? = null,
+    /** En otra zona: texto y acción para volver al origen (central o ubicación), sobre el mapa. */
+    volverA: Pair<String, () -> Unit>? = null,
     modifier: Modifier = Modifier,
 ) {
     val contexto = LocalContext.current
@@ -298,18 +302,28 @@ fun MapaGasolineras(
             },
         )
         // Movió el mapa a otra zona (más de un tercio del radio): se ofrece buscar ahí.
+        // "Volver a la central" va aquí y no bajo los filtros: ahí bajaba a otra línea y achicaba el mapa.
         val aqui = centroVista
-        if (onBuscarAqui != null && aqui != null &&
-            mx.acomo.app.data.distanciaKm(centro.first, centro.second, aqui.first, aqui.second) > maxOf(1.0, radioKm / 3)
+        Column(
+            Modifier.align(Alignment.TopCenter).padding(top = 8.dp, start = 64.dp, end = 64.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Button(
-                onClick = { onBuscarAqui(aqui) },
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+            if (onBuscarAqui != null && aqui != null &&
+                mx.acomo.app.data.distanciaKm(centro.first, centro.second, aqui.first, aqui.second) > maxOf(1.0, radioKm / 3)
             ) {
-                Icon(Icons.Filled.Search, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(6.dp))
-                Text("Buscar en esta zona")
+                Button(onClick = { onBuscarAqui(aqui) }, shapes = ButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Search, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Buscar en esta zona")
+                }
+            }
+            volverA?.let { (texto, accion) ->
+                FilledTonalButton(onClick = accion, shapes = ButtonDefaults.shapes()) {
+                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(6.dp))
+                    Text(texto, textAlign = TextAlign.Center)
+                }
             }
         }
         // Acercar, alejar y volver al centro, sin depender de pellizcar.

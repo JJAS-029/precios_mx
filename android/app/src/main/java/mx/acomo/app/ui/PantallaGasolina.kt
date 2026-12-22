@@ -373,7 +373,6 @@ fun PantallaGasolina(
                         )
                     }
                     botonUbicacion()
-                    botonZona()
                 }
                 if (filtrosAbiertos) {
                     filtros()
@@ -417,6 +416,7 @@ fun PantallaGasolina(
                                 altoTarjeta = if (g != null) altoTarjeta else 0.dp,
                                 onVerLista = { verMapa = false },
                                 onBuscarAqui = { p -> punto = p; desdeUbicacion = false; enZona = true; elegida = null },
+                                volverA = if (enZona && mercado != null) ("Volver a la central de ${mercado.ciudad}" to volverAlOrigen) else null,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             if (g != null) {

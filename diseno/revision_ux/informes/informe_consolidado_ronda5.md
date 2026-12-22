@@ -101,6 +101,9 @@ Al revisar el informe se vio que estos hallazgos no estaban corregidos ni rebati
   la lista, "Buscar en otra zona (en el mapa)" lleva al mapa.
 - ux-5 (a): las tarjetas de "Barato esta semana" y "De temporada" tienen su botón de carrito (con palomita si
   ya está en el mandado y aviso con "Deshacer"). Para TalkBack, la tarjeta y el carrito son elementos aparte.
+- Ajustes al probarlas: "Volver a la central de …" pasó de la fila de filtros (bajaba a otra línea y achicaba
+  el mapa) a un botón sobre el mapa, bajo "Buscar en esta zona". El aviso del carrito dura unos 4 s en vez de
+  10 s para no tapar las tarjetas de abajo (el mismo botón deshace; con TalkBack Android alarga el aviso).
 
 ## DECIDIR
 

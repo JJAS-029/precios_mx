@@ -151,12 +151,12 @@ private fun App(vm: PreciosViewModel, productoInicial: String?) {
     val avisosHost = remember { SnackbarHostState() }
     val alcance = rememberCoroutineScope()
     val avisos = remember {
-        Avisos { mensaje, accion, onAccion ->
+        Avisos { mensaje, accion, onAccion, breve ->
             alcance.launch {
                 avisosHost.currentSnackbarData?.dismiss()
                 val r = avisosHost.showSnackbar(
                     mensaje, actionLabel = accion, withDismissAction = accion == null,
-                    duration = if (accion != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                    duration = if (accion != null && !breve) SnackbarDuration.Long else SnackbarDuration.Short,
                 )
                 if (r == SnackbarResult.ActionPerformed) onAccion?.invoke()
             }

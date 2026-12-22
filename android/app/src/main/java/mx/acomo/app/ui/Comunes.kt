@@ -177,10 +177,13 @@ fun Modifier.leerComo(texto: String): Modifier = clearAndSetSemantics { text = a
 
 /** Muestra un aviso abajo, con un botón opcional (por ejemplo "Deshacer"). Lo provee [MainActivity]. */
 fun interface Avisos {
-    fun mostrar(mensaje: String, accion: String?, onAccion: (() -> Unit)?)
+    /** [breve]: unos segundos aunque tenga "Deshacer" (con TalkBack, Android le da más tiempo por su cuenta). */
+    fun mostrar(mensaje: String, accion: String?, onAccion: (() -> Unit)?, breve: Boolean)
 }
 
-val LocalAvisos = staticCompositionLocalOf { Avisos { _, _, _ -> } }
+fun Avisos.mostrar(mensaje: String, accion: String?, onAccion: (() -> Unit)?) = mostrar(mensaje, accion, onAccion, false)
+
+val LocalAvisos = staticCompositionLocalOf { Avisos { _, _, _, _ -> } }
 
 // ------------------------------------------------------------------ piezas comunes
 

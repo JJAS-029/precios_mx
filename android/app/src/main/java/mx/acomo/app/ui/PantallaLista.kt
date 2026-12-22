@@ -232,13 +232,13 @@ fun PantallaLista(
                 val i = estado.mandado.indexOfFirst { it.productoId == p.id }
                 val antes = estado.mandado.getOrNull(i)
                 onQuitarMandado(p)
-                avisos.mostrar("Quitaste ${p.nombreVisible.lowercase()} del mandado.", "Deshacer") {
+                avisos.mostrar("Quitaste ${p.nombreVisible.lowercase()} del mandado.", "Deshacer", {
                     if (antes != null) onRestaurarMandado(antes, i) else onAgregarMandado(p)
-                }
+                }, breve = true)
             } else {
                 onAgregarMandado(p)
                 // Dice cuánto se agregó (1 kg, 250 g o 1 pieza): se ajusta en Mandado si hace falta.
-                avisos.mostrar("Agregaste ${cantidad(articuloNuevo(p))} de ${p.nombreVisible.lowercase()} al mandado.", "Deshacer") { onQuitarMandado(p) }
+                avisos.mostrar("Agregaste ${cantidad(articuloNuevo(p))} de ${p.nombreVisible.lowercase()} al mandado.", "Deshacer", { onQuitarMandado(p) }, breve = true)
             }
         }
         val fila: @Composable (Pair<Producto, Resumen>) -> Unit = { (p, r) ->
