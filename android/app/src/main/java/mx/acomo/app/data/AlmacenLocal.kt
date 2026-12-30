@@ -69,6 +69,11 @@ class AlmacenLocal(
         get() = prefs.getBoolean(CLAVE_PLUS, false)
         set(v) = prefs.edit().putBoolean(CLAVE_PLUS, v).apply()
 
+    /** ¿Ya vio (o saltó) el tutorial de bienvenida? */
+    var tutorialVisto: Boolean
+        get() = prefs.getBoolean(CLAVE_TUTORIAL, false)
+        set(v) = prefs.edit().putBoolean(CLAVE_TUTORIAL, v).apply()
+
     /** Lista del mandado (pocos elementos, cabe en las preferencias). */
     var mandado: List<ArticuloMandado>
         get() = runCatching {
@@ -157,6 +162,7 @@ class AlmacenLocal(
         private const val CLAVE_ESTILO = "estilo_color"
         private const val CLAVE_MODO = "modo_tema"
         private const val CLAVE_PLUS = "plus"
+        private const val CLAVE_TUTORIAL = "tutorial_visto"
         private const val CLAVE_MANDADO = "mandado"
         private const val CLAVE_LISTAS = "listas"
         private const val CLAVE_SEGUIDOS = "seguidos"

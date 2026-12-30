@@ -121,6 +121,7 @@ fun PantallaAjustes(
     /** Central elegida (rige Precios, Mandado y Gasolina) y cómo cambiarla. */
     mercado: mx.acomo.app.data.Mercado? = null,
     onCambiarMercado: () -> Unit = {},
+    onVerTutorial: () -> Unit = {},
 ) {
     val avisosUi = LocalAvisos.current
     val actividad = LocalActivity.current
@@ -259,6 +260,11 @@ fun PantallaAjustes(
             }
 
             Titulo("Acerca de")
+            // El tutorial de bienvenida, para repasarlo cuando se quiera.
+            androidx.compose.material3.OutlinedButton(
+                onClick = onVerTutorial,
+                modifier = Modifier.padding(bottom = 12.dp),
+            ) { Text("Ver tutorial") }
             Text(
                 "Precios de mayoreo actualizados cada semana; gasolina, cada día. " +
                     "El precio justo de menudeo es un estimado.\n\nVersión ${BuildConfig.VERSION_NAME}",

@@ -186,6 +186,14 @@ private fun App(vm: PreciosViewModel, productoInicial: String?, pestanaInicial: 
     val mercado = estado.mercadoActual
 
     CompositionLocalProvider(LocalAvisos provides avisos) {
+        // Primera vez: tutorial de bienvenida (se puede repetir desde Ajustes).
+        if (estado.tutorialPendiente || arriba == "tutorial") {
+            val desdeAjustes = arriba == "tutorial"
+            mx.acomo.app.ui.PantallaTutorial(desdeAjustes) {
+                if (desdeAjustes) pila.removeAt(pila.lastIndex) else vm.terminarTutorial()
+            }
+            return@CompositionLocalProvider
+        }
         // Primera vez: elegir mercado antes que nada.
         if (estado.mercado == null || arriba == "mercados") {
             PantallaMercados(
@@ -319,6 +327,7 @@ private fun App(vm: PreciosViewModel, productoInicial: String?, pestanaInicial: 
                             onVolver = { pila.removeAt(pila.lastIndex) },
                             mercado = estado.mercadoActual,
                             onCambiarMercado = { abrir("mercados") },
+                            onVerTutorial = { abrir("tutorial") },
                         )
                     }
                     arriba == "misprecios" -> PantallaMisPrecios(

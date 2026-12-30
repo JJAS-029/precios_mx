@@ -47,6 +47,8 @@ data class EstadoUi(
     val estilo: EstiloColor = EstiloColor.VERDE,
     val modo: ModoTema = ModoTema.SISTEMA,
     val plus: Boolean = false,
+    /** Tutorial de bienvenida pendiente: solo en instalaciones nuevas (sin central elegida y sin haberlo visto). */
+    val tutorialPendiente: Boolean = false,
     val mandado: List<ArticuloMandado> = emptyList(),
     val listas: List<ListaGuardada> = emptyList(),
     /** Productos con aviso de bajada: id -> nombre. */
@@ -85,6 +87,8 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
             estilo = EstiloColor.desde(almacen.estiloColor),
             modo = ModoTema.desde(almacen.modoTema),
             plus = almacen.plus,
+            // Quien ya usa la app (tiene central) no lo ve al actualizar; lo puede abrir desde Ajustes.
+            tutorialPendiente = almacen.mercado == null && !almacen.tutorialVisto,
             mandado = almacen.mandado,
             listas = almacen.listas,
             seguidos = almacen.seguidos,
@@ -282,6 +286,11 @@ class PreciosViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() = compras.cerrar()
 
     /** Solo en la versión de desarrollo: activar Plus sin comprar. */
+    fun terminarTutorial() {
+        almacen.tutorialVisto = true
+        _estado.update { it.copy(tutorialPendiente = false) }
+    }
+
     fun cambiarPlus(activo: Boolean) {
         almacen.plus = activo
         _estado.update { it.copy(plus = activo) }
